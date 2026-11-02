@@ -59,8 +59,8 @@ class EvaluationSession:
             # an AttributeError would be swallowed by get()/hasattr().
             raise ValueError(f"Dependency cycle detected: {' -> '.join(names)}")
         self.stack[key] = True
-        result = compute()
-        self.stack.pop(key)
+        try: result = compute()
+        finally: self.stack.pop(key)
         if not option.do_not_cache:
             self.cache[key] = result
         return result

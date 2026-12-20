@@ -11,6 +11,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Empty
 
 ### Changed
+- Empty
+
+### Fixed
+- Empty
+
+### Deprecated
+- Empty
+
+### Removed
+- Empty
+
+### Security
+- Empty
+
+---
+
+## [2.3.0]
+### Changed
 - `-o` with an unknown option, a task or a group exits with 1
 - `-p` prints `action` or `group` for tasks and groups, and exits with 1 for an unknown option
 - CLI errors print as one line
@@ -24,15 +42,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 - Ctrl+C in the menu printed a traceback
 - Ctrl+C in the task list left scripts running
-
-### Deprecated
-- Empty
-
-### Removed
-- Empty
-
-### Security
-- Empty
 
 ---
 

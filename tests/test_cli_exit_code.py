@@ -54,3 +54,13 @@ def test_value_and_trace_print_for_a_failed_task(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         run(tmp_path, monkeypatch, "--run", "BAD", "-v", "-t")
     assert "Value: False" in capsys.readouterr().out
+
+
+def test_ctrl_c_exits_quietly_with_130(tmp_path, monkeypatch, capsys):
+    def interrupted(self, option):
+        raise KeyboardInterrupt
+    monkeypatch.setattr("pyconfix.core.EvaluationSession._execute_action", interrupted)
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, monkeypatch, "--run", "GOOD")
+    assert e.value.code == 130
+    assert capsys.readouterr().err == "Task 'GOOD' cancelled\n"

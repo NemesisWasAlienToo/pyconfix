@@ -12,7 +12,12 @@ def run_action(config, name, show_value, show_trace, jobs=1):
         print(f"'{name}' is not a task", file=sys.stderr)
         return False
     session = config.create_evaluation_session(jobs=jobs)
-    value = session.get(name)()
+    try:
+        value = session.get(name)()
+    except KeyboardInterrupt:
+        # The session has already stopped the running tasks.
+        print(f"Task '{name}' cancelled", file=sys.stderr)
+        sys.exit(130)
     trace = session.trace
     if show_value:
         print(f"Value: {value}")

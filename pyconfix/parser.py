@@ -88,12 +88,10 @@ def shunting_yard(tokens, precedence=None):
       ^   : 4
       |   : 3
       ==, !=, >, <, >=, <= : 2
-      @&& : 1.8 (both sides at once)
-      @|| : 1.7
-      ;&& : 1.6 (both sides, in order)
-      ;|| : 1.5
-      &&  : 1
-      ||  : 0
+      &&, @&&, ;&& : 1
+      ||, @||, ;|| : 0
+    ``@`` runs both sides at once and ``;`` both sides in order; neither
+    changes how the expression groups.
     A name directly followed by ``()`` is a call and becomes a ``()`` token right
     after that name. Calls take no arguments.
     """
@@ -109,10 +107,8 @@ def shunting_yard(tokens, precedence=None):
             '^': 4,
             '|': 3,
             '==': 2, '!=': 2, '>': 2, '<': 2, '>=': 2, '<=': 2,
-            '@&&': 1.8, '@||': 1.7,
-            ';&&': 1.6, ';||': 1.5,
-            '&&': 1,
-            '||': 0,
+            '&&': 1, '@&&': 1, ';&&': 1,
+            '||': 0, '@||': 0, ';||': 0,
         }
     right_associative = {'!', '**'}
     # Prefix operators have no left operand, so pushing one never pops anything.

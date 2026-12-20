@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - pyconfix --progress=list shows running tasks as a list in the menu
 - p in the menu switches between output and list
 - q in the list, or Ctrl+C with --run, cancels running tasks
+- pyconfix --run exits with 130 when cancelled
 - create_evaluation_session(jobs=1)
 - parallel example
 

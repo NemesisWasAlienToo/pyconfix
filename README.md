@@ -124,7 +124,7 @@ Without a file name, pyconfix looks for `pyconfixfile.json`, then `pyconfixfile.
 
 The menu saves to `pyconfix_output_config.json`. The next run loads it.
 
-`--run` exits with 1 if the task fails, is disabled or doesn't exist. Otherwise it exits with 0.
+`--run` exits with 1 if the task fails, is disabled or doesn't exist, and with 130 if you cancel it with Ctrl+C. Otherwise it exits with 0.
 
 ## Menu keys
 
@@ -537,6 +537,8 @@ LINT() @&& TEST() @&& DOCS()        # all three at once
 BUILD() && (TEST() @&& LINT())      # BUILD, then both at once
 (BUILD() && TEST()) ;&& CLEAN()     # CLEAN runs even if they fail
 ```
+
+`@` and `;` only change how the sides run, not how the expression groups: `A && B @&& C` is `(A && B) @&& C`, the same as with `&&`.
 
 Tasks still run one at a time unless you allow more with `-j`:
 

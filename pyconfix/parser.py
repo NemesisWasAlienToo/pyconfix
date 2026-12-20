@@ -55,6 +55,9 @@ def tokenize(expression: str):
                 raise ValueError(f"Unterminated string literal: {expression[start:]}")
             i += 1  # include closing quote
             tokens.append(expression[start:i])
+        elif expression[i:i+3] in ('@&&', '@||', ';&&', ';||'):
+            tokens.append(expression[i:i+3])
+            i += 3
         elif char in ('&', '|', '!', '=', '>', '<', '+', '-', '*', '/', '^', '%'):
             # Check for two-character operators
             if i + 1 < n and expression[i:i+2] in ('&&', '||', '==', '!=', '>=', '<=', '>>', '<<', '**'):
@@ -85,6 +88,10 @@ def shunting_yard(tokens, precedence=None):
       ^   : 4
       |   : 3
       ==, !=, >, <, >=, <= : 2
+      @&& : 1.8 (both sides at once)
+      @|| : 1.7
+      ;&& : 1.6 (both sides, in order)
+      ;|| : 1.5
       &&  : 1
       ||  : 0
     A name directly followed by ``()`` is a call and becomes a ``()`` token right
@@ -102,6 +109,8 @@ def shunting_yard(tokens, precedence=None):
             '^': 4,
             '|': 3,
             '==': 2, '!=': 2, '>': 2, '<': 2, '>=': 2, '<=': 2,
+            '@&&': 1.8, '@||': 1.7,
+            ';&&': 1.6, ';||': 1.5,
             '&&': 1,
             '||': 0,
         }
@@ -213,8 +222,16 @@ class BooleanExpressionParser:
         else:
             raise ValueError(f"Unknown operator: {op}")
 
-    def _lazy_operation(self, op, get_right, get_left=None):
-        """A function computing ``op``. && and || only run ``get_right`` if needed."""
+    def _lazy_operation(self, op, get_right, get_left=None, run=None):
+        """A function computing ``op``. && and || only run ``get_right`` if needed.
+
+        ``@`` and ``;`` hand both sides to ``run``: at once, or in order.
+        """
+        if op[0] in '@;':
+            def both():
+                left, right = run([get_left, get_right], in_order=op[0] == ';')
+                return self.eval_operator(op[1:], left=left, right=right)
+            return both
         if op == '&&':
             return lambda: bool(get_left()) and bool(get_right())
         if op == '||':
@@ -249,12 +266,13 @@ class BooleanExpressionParser:
             return lambda: token[1:-1]
         return lambda: getter(token)
 
-    def evaluate_postfix(self, tokens, getter, allow_calls=False):
+    def evaluate_postfix(self, tokens, getter, allow_calls=False, run=None):
         """
         Evaluates a postfix expression given:
         - tokens: list of tokens in postfix order,
         - getter: a function that returns the value for a given token,
-        - allow_calls: whether ``NAME()`` is allowed; raises ValueError if not.
+        - allow_calls: whether ``NAME()`` is allowed; raises ValueError if not,
+        - run: runs the sides of ``@`` and ``;``, like :meth:`TaskRunner.run`.
 
         Nothing runs until the whole expression is built, so a malformed one has
         no side effects and && and || can skip their right side.
@@ -278,7 +296,7 @@ class BooleanExpressionParser:
                     raise ValueError(f"Missing operands for '{token}'")
                 get_right = lazy_values.pop()
                 get_left = lazy_values.pop()
-                lazy_values.append(self._lazy_operation(token, get_right, get_left))
+                lazy_values.append(self._lazy_operation(token, get_right, get_left, run))
             previous = token
         if len(lazy_values) != 1:
             raise ValueError("Invalid expression: extra items remain on the stack")

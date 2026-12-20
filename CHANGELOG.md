@@ -8,10 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 ### Added
-- Empty
+- @&& and @|| run both sides at once
+- ;&& and ;|| run both sides in order
+- pyconfix --run -j N runs at most N tasks at once
+- create_evaluation_session(jobs=1)
 
 ### Changed
-- Empty
+- Sessions are thread-safe
+- Tasks run on worker threads
+- A task that raises is not run again in the same session
 
 ### Fixed
 - Empty

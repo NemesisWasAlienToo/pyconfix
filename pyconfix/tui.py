@@ -17,7 +17,9 @@ that pulls in curses, so core/serializer/runner stay usable headless.
 import curses
 import curses.textpad
 import curses.ascii
+import os
 import textwrap
+import time
 from functools import cached_property
 
 from .option import ConfigOptionType
@@ -33,12 +35,19 @@ class Tui:
     help_key = ord('h')
     abort_key = 1  # Ctrl+A
     description_key = 4  # Ctrl+D
+    # Task view symbols: spinner, done, failed, title, separator.
+    # ASCII for terminals that can't show Unicode.
+    unicode_symbols = ("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏", "✓", "✗", "▶", "·")
+    ascii_symbols = ("|/-\\", "+", "x", ">", "-")
 
-    def __init__(self, app, output_file, show_disabled=False, save_func=None):
+    def __init__(self, app, output_file, show_disabled=False, save_func=None, show_tasks=False, jobs=1):
         self.app = app
         self.output_file = output_file
         self.show_disabled = show_disabled
         self.save_func = save_func
+        # Test mode: show running tasks instead of their output.
+        self.show_tasks = show_tasks
+        self.jobs = jobs
 
     @cached_property
     def session(self):
@@ -337,6 +346,8 @@ class Tui:
             self._edit_option(stdscr, selected_option)
         elif selected_option.option_type == ConfigOptionType.ENUM:
             self._edit_multiple_choice_option(stdscr, selected_option)
+        elif selected_option.option_type == ConfigOptionType.ACTION and self.show_tasks:
+            self._watch_action(stdscr, selected_option)
         elif selected_option.option_type == ConfigOptionType.ACTION:
             curses.echo()
             curses.nocbreak()
@@ -348,6 +359,107 @@ class Tui:
             curses.cbreak()
             stdscr.keypad(True)
         self.session.invalidate_cache()
+
+    def _watch_action(self, stdscr, option):
+        """Run ``option`` and list its tasks until it ends.
+
+        Task output goes to /dev/null; stdout points at the terminal only while
+        drawing.
+        """
+        if curses.has_colors():
+            curses.init_pair(2, curses.COLOR_CYAN, -1)
+            curses.init_pair(3, curses.COLOR_GREEN, -1)
+            curses.init_pair(4, curses.COLOR_RED, -1)
+        try:
+            "".join(self.unicode_symbols).encode(stdscr.encoding)
+            self.symbols = self.unicode_symbols
+        except (UnicodeEncodeError, LookupError):
+            self.symbols = self.ascii_symbols
+        session = self.app.create_evaluation_session(jobs=self.jobs)
+        start = time.monotonic()
+        future = session.runner.submit(session.get(option.name))
+        tasks = {}  # name -> [started, ended, ok], as first seen
+        quiet = os.open(os.devnull, os.O_WRONLY)
+        screen, errors = os.dup(1), os.dup(2)
+        os.dup2(quiet, 1)
+        os.dup2(quiet, 2)
+        stdscr.nodelay(True)
+        try:
+            frame = 0
+            while True:
+                finished = future.done()
+                now = time.monotonic()
+                for (kind, name), task in list(session.cache.items()):
+                    if kind != "action":
+                        continue
+                    row = tasks.setdefault(name, [now, None, None])
+                    if task.done() and row[1] is None:
+                        row[1:] = [now, task.exception() is None and bool(task.result())]
+                self._draw_tasks(stdscr, option, session.runner.cancelled, tasks, start, now, frame,
+                                 future if finished else None)
+                # Repaint everything, so output that slipped through is gone next frame.
+                stdscr.redrawwin()
+                os.dup2(screen, 1)
+                stdscr.refresh()
+                key = stdscr.getch()
+                os.dup2(quiet, 1)
+                if key in (self.quite_key, self.abort_key):
+                    session.runner.cancel()
+                if finished:
+                    break
+                frame += 1
+                time.sleep(0.1)
+        finally:
+            stdscr.nodelay(False)
+            os.dup2(screen, 1)
+            os.dup2(errors, 2)
+            for fd in (quiet, screen, errors):
+                os.close(fd)
+        stdscr.getch()
+
+    def _draw_tasks(self, stdscr, option, cancelled, tasks, start, now, frame, outcome):
+        """Title bar, one row per task, and a status line."""
+        stdscr.erase()
+        max_y, max_x = stdscr.getmaxyx()
+        width = max_x - 1
+        if max_y < 4 or width < 20:
+            return
+        dim, bold = curses.A_DIM, curses.A_BOLD
+        spinner, done, fail, arrow, dot = self.symbols
+        running = sum(1 for _, ended, _ in tasks.values() if ended is None)
+        failed = sum(1 for _, ended, ok in tasks.values() if ended is not None and not ok)
+
+        title = f" {arrow} {option.name}"
+        info = f"jobs {self.jobs} {dot} {now - start:.1f}s "
+        stdscr.addnstr(0, 0, title + info.rjust(width - len(title)), width, curses.color_pair(1) | bold)
+
+        rows = sorted(tasks.items(), key=lambda item: item[1][0])
+        for y, (name, (started, ended, ok)) in enumerate(rows[:max_y - 4], start=2):
+            if ended is None:
+                mark, style = spinner[frame % len(spinner)], curses.color_pair(2) | bold
+            else:
+                mark, style = (done, curses.color_pair(3)) if ok else (fail, curses.color_pair(4))
+            took = f"{(ended or now) - started:.1f}s"
+            stdscr.addstr(y, 2, mark, style)
+            stdscr.addnstr(y, 4, name, width - len(took) - 6, 0 if ended is None else dim)
+            stdscr.addstr(y, width - len(took) - 1, took, dim)
+
+        key = curses.keyname(self.quite_key).decode()
+        if outcome is None and cancelled:
+            status, style = f" Cancelling {dot} waiting for {running} running", curses.color_pair(4) | bold
+        elif outcome is None:
+            status = f" {running} running {dot} {len(tasks) - running - failed} done {dot} {failed} failed {dot} {key} cancel"
+            style = dim
+        elif cancelled:
+            status, style = f" {fail} {option.name} cancelled {dot} press any key", curses.color_pair(4) | bold
+        elif outcome.exception() is not None:
+            status = f" {fail} {option.name} failed: {outcome.exception()!r} {dot} press any key"
+            style = curses.color_pair(4) | bold
+        else:
+            ok = bool(outcome.result())
+            status = f" {done if ok else fail} {option.name} {'finished' if ok else 'failed'} in {now - start:.1f}s {dot} press any key"
+            style = curses.color_pair(3 if ok else 4) | bold
+        stdscr.addnstr(max_y - 1, 0, status, width, style)
 
     def _edit_option(self, stdscr, option):
         if option.value is None:

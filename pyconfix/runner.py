@@ -169,9 +169,14 @@ class pyconfix:
         serializer.write_config(output_file, config_data, save_func)
         return config_data
 
-    def run(self, output_file="pyconfix_output_config.json", show_disabled=False, save_func=None):
+    def run(self, output_file="pyconfix_output_config.json", show_disabled=False, save_func=None,
+            show_tasks=False, jobs=1):
         """
         Run the interactive TUI configuration process.
+
+        ``show_tasks`` is a test mode: an action shows its running tasks (at most
+        ``jobs`` at once) instead of its output.
         """
         from .tui import Tui
-        Tui(self, output_file=output_file, show_disabled=show_disabled, save_func=save_func).run()
+        Tui(self, output_file=output_file, show_disabled=show_disabled, save_func=save_func,
+            show_tasks=show_tasks, jobs=jobs).run()

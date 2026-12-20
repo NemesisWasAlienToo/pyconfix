@@ -18,6 +18,9 @@ nothing about the terminal (that is :mod:`tui`) and nothing about orchestration 
 """
 
 from .option import *
+import threading
+from concurrent.futures import Future
+from .tasks import TaskRunner
 
 def _enum_choice_exists(config, key):
     """True if ``key`` names a choice of some ENUM option — used when an enum
@@ -30,52 +33,103 @@ def _enum_choice_exists(config, key):
 class EvaluationSession:
     """Evaluates dependencies and actions for one top-level call.
 
-    This is what dependency, ``needs`` and action functions receive as ``x``. One
-    session per call means nothing is shared between threads or stored on the
-    core. ``cache`` keeps each option's results for the session, unless the option
-    sets ``do_not_cache``. ``stack`` is the chain being evaluated (popped on
-    return, so a revisit is a real cycle and diamonds are fine).
+    This is what dependency, ``needs`` and action functions receive as ``x``.
+    ``cache`` holds each option's result as a future (unless ``do_not_cache``),
+    so a task runs once even when several workers need it. Tasks run on
+    ``runner``, at most ``jobs`` at once.
     """
 
-    def __init__(self, config):
+    def __init__(self, config, jobs=1):
         self.config = config
+        self.runner = TaskRunner(jobs)
         self.cache = {}
-        self.stack = {}
         self.trace = []
+        self._cache_lock = threading.Lock()
+        # (chain, entry) for each worker waiting on another's result.
+        self._waits = []
+        # What this session is evaluating, outermost first, as (kind, name).
+        self.chain = ()
+
+    def _clone_with_chain(self, entry):
+        """This session, evaluating ``entry`` too. Everything else is shared."""
+        clone = object.__new__(EvaluationSession)
+        vars(clone).update(vars(self), chain=(*self.chain, entry))
+        return clone
 
     def invalidate_cache(self):
         """Forget cached results, so the next evaluation sees current values."""
-        self.cache.clear()
+        with self._cache_lock:
+            self.cache.clear()
 
     def _evaluate(self, option, kind, compute):
         # `kind` keeps an option's availability, needs and action result apart.
-        key = (kind, option.name)
-        if not option.do_not_cache and key in self.cache:
-            return self.cache[key]
-        if key in self.stack:
-            names = [name for _, name in self.stack]
-            names = names[list(self.stack).index(key):] + [option.name]
-            # ValueError, not AttributeError: this runs inside __getattr__, where
-            # an AttributeError would be swallowed by get()/hasattr().
-            raise ValueError(f"Dependency cycle detected: {' -> '.join(names)}")
-        self.stack[key] = True
-        try: result = compute()
-        finally: self.stack.pop(key)
-        if not option.do_not_cache:
-            self.cache[key] = result
-        return result
+        entry = (kind, option.name)
+        self._assert_no_cycle(self.chain, entry)
+        session = self._clone_with_chain(entry)
+        if option.do_not_cache:
+            return compute(session)
+
+        with self._cache_lock:
+            future = self.cache.get(entry)
+            first = future is None
+            if first:
+                future = self.cache[entry] = Future()
+
+        if first:
+            try:
+                future.set_result(compute(session))
+            except BaseException as error:
+                future.set_exception(error)
+        else:
+            self._wait_for(entry, future)
+        return future.result()
+
+    def _wait_for(self, entry, future):
+        """Wait for another worker's result for ``entry``."""
+        wait = (self.chain, entry)
+        with self._cache_lock:
+            if future.done():
+                return
+            self._assert_no_deadlock(*wait)
+            self._waits.append(wait)
+        try:
+            self.runner.wait([future])
+        finally:
+            with self._cache_lock:
+                self._waits.remove(wait)
+
+    def _assert_no_cycle(self, chain, entry, path=None):
+        """Raise if ``entry`` is already in ``chain``. ``path`` is how it was
+        reached from the end of the chain (just ``entry`` when called directly)."""
+        if entry in chain:
+            cycle = chain[chain.index(entry):] + (path or (entry,))
+            raise ValueError(f"Dependency cycle detected: {' -> '.join(name for _, name in cycle)}")
+
+    def _assert_no_deadlock(self, chain, entry):
+        """Raise if waiting on ``entry`` would deadlock: its worker waits,
+        directly or not, on ``chain``."""
+        paths = {entry: (entry,)}
+        pending = [entry]
+        while pending:
+            current = pending.pop()
+            self._assert_no_cycle(chain, current, paths[current])
+            for waiting, awaited in self._waits:
+                if current in waiting and awaited not in paths:
+                    paths[awaited] = paths[current] + waiting[waiting.index(current) + 1:] + (awaited,)
+                    pending.append(awaited)
 
     def _needs_met(self, opt):
         # A group's needs apply to everything inside it, outermost first.
         if opt.parent and not self._needs_met(opt.parent):
             return False
-        return not opt.needs or self._evaluate(opt, "needs", lambda: opt.needs(self))
+        return not opt.needs or self._evaluate(opt, "needs", opt.needs)
 
     def _execute_action(self, opt):
         self.trace.append(opt.name)
         if not self._needs_met(opt):
             return False
-        return self._evaluate(opt, "action", lambda: opt.default(self))
+        # A runner task, so it runs on a worker and cancel() stops it.
+        return self._evaluate(opt, "action", lambda x: x.runner.run([lambda: opt.default(x)])[0])
 
     def _is_option_available(self, option):
         # A disabled group disables everything inside it.
@@ -83,7 +137,7 @@ class EvaluationSession:
             return False
         if not option.dependencies: return True
         if not callable(option.dependencies): raise ValueError('Not callable dependencies')
-        return self._evaluate(option, "available", lambda: option.dependencies(self))
+        return self._evaluate(option, "available", option.dependencies)
 
     def get_option(self, name):
         return self.config.get_option(name)
@@ -223,7 +277,7 @@ class Core:
                     value = option.default
                 option.value = value
 
-    def create_evaluation_session(self):
+    def create_evaluation_session(self, jobs=1):
         """Create a session for evaluating options against the current values.
 
         Cached results live as long as the session, so sharing one across
@@ -231,9 +285,9 @@ class Core:
         Create a new session after any value changes, or it keeps returning the
         old answers. Options with ``do_not_cache`` are always recomputed.
 
-        A session is not thread-safe; use one per thread.
+        Thread-safe. Tasks run on worker threads, at most ``jobs`` at once.
         """
-        return EvaluationSession(self)
+        return EvaluationSession(self, jobs=jobs)
 
     def _is_option_available(self, option):
         return self.create_evaluation_session()._is_option_available(option)

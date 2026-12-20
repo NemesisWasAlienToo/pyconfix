@@ -105,7 +105,7 @@ def shell_action(script):
     """
     def run(x, **args):
         env = {**os.environ, **{name: str(value) for name, value in args.items()}}
-        return subprocess.run(script, shell=True, env=env).returncode == 0
+        return x.runner.run_process(script, shell=True, env=env) == 0
     return run
 
 

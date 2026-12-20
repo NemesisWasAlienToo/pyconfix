@@ -107,6 +107,7 @@ Needs Python 3.11 or newer. Leave out `[yaml]` if you don't use YAML.
 | `pyconfix --run NAME`         | Run a task                   |
 | `pyconfix --run NAME -v`      | Also print its return value  |
 | `pyconfix --run NAME -t`      | Also print the tasks it ran  |
+| `pyconfix --run NAME -j 4`    | Run at most 4 tasks at once  |
 | `pyconfix --print NAME`       | Print an option's value      |
 | `pyconfix --dump`             | Print all values             |
 | `pyconfix -o NAME=VALUE`      | Set a value for this run     |
@@ -519,6 +520,14 @@ If `BUILD` fails, `TEST` and `RELEASE` don't run, and `RELEASE` returns false.
 
 Each task runs once per run, because the [session](#the-session) remembers its result. Set `do_not_cache` to run it every time.
 
+Add `@` to run both sides at once, or `;` to always run both in order:
+
+```text
+LINT() @&& TEST() @&& DOCS()        # all three at once
+BUILD() && (TEST() @&& LINT())      # BUILD, then both at once
+(BUILD() && TEST()) ;&& CLEAN()     # CLEAN runs even if they fail
+```
+
 ## Checks
 
 An `external` option is a value from outside. You can't change it in the menu, and saved settings don't change it.
@@ -706,6 +715,8 @@ FLAGS & 0xFF == 0xAA          # & | ^ << >>
 MASK ^ 0b1010                 # hex and binary
 LOG_LEVEL == INFO             # enum choices
 BUILD() && TEST()             # run tasks, in needs only
+LINT() @&& TEST()             # both at once: @&& @||
+TEST() ;&& CLEAN()            # both, in order: ;&& ;||
 ```
 
 * Text goes in single quotes
@@ -713,6 +724,8 @@ BUILD() && TEST()             # run tasks, in needs only
 * A disabled option is `None`
 * Doing math with `None` results in `None`
 * `&&` and `||` stop as soon as they know the result
+* `@` and `;` bind tighter than `&&` and `||`
+* If both sides raise an error, you get an `ExceptionGroup`
 
 ## YAML
 
@@ -859,7 +872,7 @@ session.invalidate_cache()
 print(session.LEVEL)  # INFO
 ```
 
-Use one session per thread.
+Tasks run on worker threads, one at a time by default. `create_evaluation_session(jobs=4)` runs at most 4 at once. A session is thread-safe.
 
 ### Splitting configs
 
@@ -950,7 +963,7 @@ Everything below is imported from `pyconfix`.
 | `get_option(name)`                                                    | Get the option itself                      |
 | `dump()`                                                              | All values as a dict                       |
 | `diff()`                                                              | Only values that differ from their default |
-| `create_evaluation_session()`                                         | Make a session                             |
+| `create_evaluation_session(jobs=1)`                                   | Make a session                             |
 
 * `config.config_name` is the name shown at the top of the menu
 * `output_file` defaults to `pyconfix_output_config.json`

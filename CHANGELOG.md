@@ -8,21 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 ### Added
-- @&& and @|| run both sides at once
-- ;&& and ;|| run both sides in order
-- pyconfix -j N runs at most N tasks at once, in --run and the menu
-- With -j above 1, task output lines start with the task's name
-- pyconfix --progress=list shows running tasks as a list in the menu
-- p in the menu switches between output and list
-- create_evaluation_session(jobs=1)
-- parallel example
+- Empty
 
 ### Changed
-- Sessions are thread-safe
-- Tasks run on worker threads
-- A task that raises is not run again in the same session
-- New menu look: title bar, key hints, value column
-- Saving shows a message instead of a screen
+- Empty
 
 ### Fixed
 - Empty
@@ -35,6 +24,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Security
 - Empty
+
+---
+
+## [2.2.0]
+### Added
+- @&& and @|| run both sides at once
+- ;&& and ;|| run both sides in order
+- pyconfix -j N runs at most N tasks at once, in --run and the menu
+- With -j above 1, task output lines start with the task's name
+- pyconfix --progress=list shows running tasks as a list in the menu
+- p in the menu switches between output and list
+- q in the list, or Ctrl+C with --run, cancels running tasks
+- create_evaluation_session(jobs=1)
+- parallel example
+
+### Changed
+- Sessions are thread-safe
+- Tasks run on worker threads
+- A task that raises is not run again in the same session
+- Scripts can't open the terminal, so password prompts fail
+- New menu look: title bar, key hints, value column
+- Saving shows a message instead of a screen
 
 ---
 

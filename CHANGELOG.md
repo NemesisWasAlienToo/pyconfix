@@ -12,11 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - ;&& and ;|| run both sides in order
 - pyconfix --run -j N runs at most N tasks at once
 - create_evaluation_session(jobs=1)
+- parallel example
 
 ### Changed
 - Sessions are thread-safe
 - Tasks run on worker threads
 - A task that raises is not run again in the same session
+- New menu look: title bar, key hints, value column
+- Saving shows a message instead of a screen
 
 ### Fixed
 - Empty

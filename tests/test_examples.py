@@ -50,6 +50,11 @@ def test_schema_examples_load(example, name):
     assert pyconfix().load_schema().apply_config().dump()
 
 
+def test_parallel_example_loads(example):
+    example("parallel")
+    assert pyconfix().load_schema().get_option("BROKEN_RELEASE")
+
+
 def test_yaml_minimal_loads(example):
     example("minimal")
     runpy.run_path("minimal_yaml_example.py")   # the guard keeps the menu closed

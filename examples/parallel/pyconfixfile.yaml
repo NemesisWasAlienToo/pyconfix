@@ -1,0 +1,80 @@
+# Tasks that run side by side. Try:
+#   pyconfix --show-tasks -j 4      then run RELEASE or BROKEN_RELEASE
+#   pyconfix --run RELEASE -j 4
+Parallel:
+  FETCH:
+    type: action
+    default: |
+      echo "Fetching..."
+      sleep 1
+      echo "Fetch done"
+
+  LINT:
+    type: action
+    needs: FETCH()
+    default: |
+      echo "Linting..."
+      sleep 2
+      echo "Lint done"
+
+  UNIT:
+    type: action
+    needs: FETCH()
+    default: |
+      echo "Unit testing..."
+      sleep 3
+      echo "Unit tests done"
+
+  E2E:
+    type: action
+    needs: FETCH()
+    default: |
+      echo "E2E testing..."
+      sleep 4
+      echo "E2E tests done"
+
+  DOCS:
+    type: action
+    needs: FETCH()
+    default: |
+      echo "Building docs..."
+      sleep 1
+      echo "Docs done"
+
+  PACKAGE:
+    type: action
+    desc: Runs the four checks at once, then packages
+    # @&& runs all four at once. They share one FETCH, which runs once.
+    needs: LINT() @&& UNIT() @&& E2E() @&& DOCS()
+    default: |
+      echo "Packaging..."
+      sleep 1
+      echo "Package done"
+
+  CLEAN:
+    type: action
+    default: |
+      echo "Cleaning..."
+      sleep 1
+      echo "Clean done"
+
+  RELEASE:
+    type: action
+    desc: Packages, then cleans up
+    # ;&& runs CLEAN after PACKAGE, even if PACKAGE fails.
+    needs: PACKAGE() ;&& CLEAN()
+    default: echo "Released"
+
+  FLAKY:
+    type: action
+    default: |
+      echo "Flaky..."
+      sleep 2
+      echo "Flaky failed"
+      exit 1
+
+  BROKEN_RELEASE:
+    type: action
+    desc: Like RELEASE, but FLAKY fails along the way
+    needs: (PACKAGE() @&& FLAKY()) ;&& CLEAN()
+    default: echo "Released"

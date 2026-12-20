@@ -1,0 +1,23 @@
+# Parallel
+
+Tasks that run side by side.
+
+```sh
+pyconfix --run RELEASE -j 4
+```
+
+`-j 4` runs up to 4 tasks at once. Without it, tasks run one at a time.
+
+To watch the tasks run, open the menu in task view and run `RELEASE` or `BROKEN_RELEASE`:
+
+```sh
+pyconfix --show-tasks -j 4
+```
+
+Press `q` while it runs to cancel.
+
+* `@&&` runs both sides at once
+* `;&&` runs both sides in order, even if the first fails
+* A task needed twice runs once: `FETCH` here
+
+The scripts use `sleep`, so they need a POSIX shell.

@@ -305,8 +305,8 @@ class Core:
         elif option.value is None:
             option.value = option.default
 
-    def _execute_action(self, option):
-        session = self.create_evaluation_session()
+    def _execute_action(self, option, jobs=1):
+        session = self.create_evaluation_session(jobs)
         return session._execute_action(option), session.trace
 
     def _dump(self, options):

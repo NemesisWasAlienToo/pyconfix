@@ -170,13 +170,13 @@ class pyconfix:
         return config_data
 
     def run(self, output_file="pyconfix_output_config.json", show_disabled=False, save_func=None,
-            show_tasks=False, jobs=1):
+            progress="plain", jobs=1):
         """
         Run the interactive TUI configuration process.
 
-        ``show_tasks`` is a test mode: an action shows its running tasks (at most
-        ``jobs`` at once) instead of its output.
+        Actions run at most ``jobs`` tasks at once. ``progress`` is how the menu
+        shows them: ``"plain"`` shows their output, ``"list"`` a list of them.
         """
         from .tui import Tui
         Tui(self, output_file=output_file, show_disabled=show_disabled, save_func=save_func,
-            show_tasks=show_tasks, jobs=jobs).run()
+            progress=progress, jobs=jobs).run()

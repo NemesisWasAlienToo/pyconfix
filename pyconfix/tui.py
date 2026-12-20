@@ -41,13 +41,13 @@ class Tui:
     ascii_symbols = dict(spinner="|/-\\", done="+", failed="x", action="*", dot="-",
                          open="-", closed="+", chosen="*", choice=" ", more="...", move="up/down")
 
-    def __init__(self, app, output_file, show_disabled=False, save_func=None, show_tasks=False, jobs=1):
+    def __init__(self, app, output_file, show_disabled=False, save_func=None, progress="plain", jobs=1):
         self.app = app
         self.output_file = output_file
         self.show_disabled = show_disabled
         self.save_func = save_func
-        # Test mode: show running tasks instead of their output.
-        self.show_tasks = show_tasks
+        # "plain" shows running tasks' output, "list" a list of the tasks.
+        self.progress = progress
         self.jobs = jobs
         # (text, style) shown in the footer until the next key.
         self.message = None
@@ -400,14 +400,14 @@ class Tui:
             self._edit_option(stdscr, selected_option)
         elif selected_option.option_type == ConfigOptionType.ENUM:
             self._edit_multiple_choice_option(stdscr, selected_option)
-        elif selected_option.option_type == ConfigOptionType.ACTION and self.show_tasks:
+        elif selected_option.option_type == ConfigOptionType.ACTION and self.progress == "list":
             self._watch_action(stdscr, selected_option)
         elif selected_option.option_type == ConfigOptionType.ACTION:
             curses.echo()
             curses.nocbreak()
             stdscr.keypad(False)
             curses.endwin()
-            self.app._execute_action(selected_option)
+            self.app._execute_action(selected_option, self.jobs)
             stdscr = curses.initscr()
             curses.noecho()
             curses.cbreak()

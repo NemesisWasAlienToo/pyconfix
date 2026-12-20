@@ -11,6 +11,7 @@ import concurrent.futures
 import os
 import signal
 import subprocess
+import sys
 import threading
 
 
@@ -28,6 +29,8 @@ class TaskRunner:
         self.cancelled = False
         self._process_lock = threading.Lock()
         self._processes = set()
+        # Keeps relayed lines whole.
+        self._output_lock = threading.Lock()
         self._places = threading.Semaphore(jobs)
         self._worker = threading.local()
 
@@ -45,21 +48,47 @@ class TaskRunner:
             for process in self._processes:
                 _kill(process)
 
-    def run_process(self, *args, **kwargs):
+    def run_process(self, *args, name=None, **kwargs):
         """Run ``subprocess.Popen(*args, **kwargs)`` and return its exit code.
 
         The process gets its own group, so :meth:`cancel` kills its children too.
+        With more than one job, each line it prints starts with ``name``, so
+        tasks running at once can be told apart.
         """
+        relay = name is not None and self.jobs > 1
+        if relay:
+            kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         with self._process_lock:
             if self.cancelled:
                 raise concurrent.futures.CancelledError()
             process = subprocess.Popen(*args, **kwargs, start_new_session=True)
             self._processes.add(process)
+        readers = []
+        if relay:
+            for pipe, stream in ((process.stdout, sys.stdout), (process.stderr, sys.stderr)):
+                reader = threading.Thread(target=self._relay, args=(pipe, stream, name), daemon=True)
+                reader.start()
+                readers.append(reader)
         try:
-            return process.wait()
+            code = process.wait()
+            for reader in readers:
+                reader.join()
+            return code
         finally:
             with self._process_lock:
                 self._processes.discard(process)
+
+    def _relay(self, pipe, stream, name):
+        """Copy ``pipe`` to ``stream`` a line at a time, each after ``name``."""
+        with pipe:
+            for line in pipe:
+                if not line.endswith(b"\n"):
+                    line += b"\n"
+                with self._output_lock:
+                    try:
+                        _write(stream, _label(name, stream).encode() + line)
+                    except OSError:
+                        pass  # Nobody reads the output (``| head``); keep draining.
 
     def _work(self, task, future):
         with self._places:
@@ -103,6 +132,29 @@ class TaskRunner:
         if errors:
             raise BaseExceptionGroup("Several tasks failed", errors)
         return [future.result() for future in futures]
+
+
+def _label(name, stream):
+    """``name`` and a colon, in cyan on a terminal."""
+    return f"\033[36m{name}:\033[0m " if _colored(stream) else f"{name}: "
+
+
+def _colored(stream):
+    """Whether ``stream`` shows colors: a POSIX terminal, without NO_COLOR."""
+    isatty = getattr(stream, "isatty", lambda: False)
+    return os.name != "nt" and "NO_COLOR" not in os.environ and isatty()
+
+
+def _write(stream, data):
+    """Write ``data`` (bytes) to ``stream``, as bytes when it can take them."""
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:
+        stream.write(data.decode(errors="replace"))
+        stream.flush()
+    else:
+        stream.flush()
+        buffer.write(data)
+        buffer.flush()
 
 
 def _kill(process):

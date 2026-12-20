@@ -105,7 +105,9 @@ def shell_action(script):
     """
     def run(x, **args):
         env = {**os.environ, **{name: str(value) for name, value in args.items()}}
-        return x.runner.run_process(script, shell=True, env=env) == 0
+        # The chain ends with this action, as ("action", name).
+        name = x.chain[-1][1] if x.chain else None
+        return x.runner.run_process(script, shell=True, env=env, name=name) == 0
     return run
 
 

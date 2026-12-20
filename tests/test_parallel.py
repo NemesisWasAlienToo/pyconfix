@@ -9,7 +9,7 @@ import pytest
 from pyconfix import pyconfix, ConfigOption
 from pyconfix import __main__ as cli
 from pyconfix.parser import tokenize, shunting_yard, BooleanExpressionParser
-from pyconfix.tasks import TaskRunner
+from pyconfix.tasks import TaskRunner, _label
 
 
 def calling(expr, jobs=1, **functions):
@@ -291,6 +291,47 @@ def test_cancel_kills_running_processes(tmp_path):
     assert within(10, future.result) != 0
     time.sleep(0.6)
     assert not marker.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+def test_output_lines_start_with_the_task_name(tmp_path, monkeypatch, capfd):
+    (tmp_path / "pyconfixfile.json").write_text("""{"Main": {
+        "A": {"type": "action", "default": "echo one; echo two >&2"},
+        "B": {"type": "action", "needs": "A()", "default": "printf last"}
+    }}""")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["pyconfix", "--run", "B", "-j", "2"])
+    cli.main()
+    out, err = capfd.readouterr()
+    assert out.splitlines() == ["A: one", "B: last"]
+    assert err.splitlines() == ["A: two"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
+def test_one_job_prints_output_as_is(tmp_path, monkeypatch, capfd):
+    (tmp_path / "pyconfixfile.json").write_text("""{"Main": {
+        "A": {"type": "action", "default": "echo one"}
+    }}""")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["pyconfix", "--run", "A"])
+    cli.main()
+    assert capfd.readouterr().out == "one\n"
+
+
+class Terminal:
+    def isatty(self):
+        return True
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="colors are POSIX only")
+def test_names_are_colored_on_a_terminal(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert _label("A", Terminal()) == "\033[36mA:\033[0m "
+
+
+def test_no_color_turns_colors_off(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert _label("A", Terminal()) == "A: "
 
 
 def test_jobs_must_be_positive():

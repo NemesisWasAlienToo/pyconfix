@@ -52,16 +52,17 @@ def parse_args():
         help="Runs an action"
     )
     parser.add_argument(
-        "--show-tasks",
-        action="store_true",
-        help="TUI test mode: show running tasks instead of their output"
+        "--progress",
+        choices=["plain", "list"],
+        default="plain",
+        help="How the menu shows running tasks: their output, or a list of them (default plain)"
     )
     parser.add_argument(
         "-j", "--jobs",
         metavar="N",
         type=int,
         default=1,
-        help="Run at most N tasks at once (used with --run or --show-tasks, default 1)"
+        help="Run at most N tasks at once, default 1. With more than one, output lines start with the task's name"
     )
     parser.add_argument(
         "-v", "--value",
@@ -159,7 +160,7 @@ def main():
             sys.exit(1)
     else:
         config.run(output_file=output_file, show_disabled=args.show_disabled,
-                   show_tasks=args.show_tasks, jobs=args.jobs)
+                   progress=args.progress, jobs=args.jobs)
 
 if __name__ == "__main__":
     main()

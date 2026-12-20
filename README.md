@@ -100,20 +100,23 @@ Needs Python 3.11 or newer. Leave out `[yaml]` if you don't use YAML.
 
 ## Command line
 
-| Command                       | What it does                 |
-| ----------------------------- | ---------------------------- |
-| `pyconfix`                    | Open the menu                |
-| `pyconfix file.yaml`          | Use a specific schema        |
-| `pyconfix --run NAME`         | Run a task                   |
-| `pyconfix --run NAME -v`      | Also print its return value  |
-| `pyconfix --run NAME -t`      | Also print the tasks it ran  |
-| `pyconfix --run NAME -j 4`    | Run at most 4 tasks at once  |
-| `pyconfix --print NAME`       | Print an option's value      |
-| `pyconfix --dump`             | Print all values             |
-| `pyconfix -o NAME=VALUE`      | Set a value for this run     |
-| `pyconfix -l saved.json`      | Load saved settings          |
-| `pyconfix --show-disabled`    | Show disabled options        |
-| `pyconfix --version`          | Print the version            |
+| Command                         | What it does                 |
+| ------------------------------- | ---------------------------- |
+| `pyconfix`                      | Open the menu                |
+| `pyconfix file.yaml`            | Use a specific schema        |
+| `pyconfix --run NAME`           | Run a task                   |
+| `pyconfix --run NAME -v`        | Also print its return value  |
+| `pyconfix --run NAME -t`        | Also print the tasks it ran  |
+| `pyconfix --run NAME -j 4`      | Run at most 4 tasks at once  |
+| `pyconfix -j 4 --progress=list` | Show running tasks as a list |
+| `pyconfix --print NAME`         | Print an option's value      |
+| `pyconfix --dump`               | Print all values             |
+| `pyconfix -o NAME=VALUE`        | Set a value for this run     |
+| `pyconfix -l saved.json`        | Load saved settings          |
+| `pyconfix --show-disabled`      | Show disabled options        |
+| `pyconfix --version`            | Print the version            |
+
+With more than one job, each line a task prints starts with the task's name.
 
 Without a file name, pyconfix looks for `pyconfixfile.json`, then `pyconfixfile.yaml`.
 

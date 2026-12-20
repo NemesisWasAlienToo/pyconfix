@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - pyconfix -j N runs at most N tasks at once, in --run and the menu
 - With -j above 1, task output lines start with the task's name
 - pyconfix --progress=list shows running tasks as a list in the menu
+- p in the menu switches between output and list
 - create_evaluation_session(jobs=1)
 - parallel example
 

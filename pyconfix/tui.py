@@ -33,6 +33,7 @@ class Tui:
     collapse_key = ord('c')
     search_key = ord('/')
     help_key = ord('h')
+    progress_key = ord('p')
     abort_key = 1  # Ctrl+A
     description_key = 4  # Ctrl+D
     # ASCII for terminals that can't show Unicode.
@@ -167,6 +168,7 @@ class Tui:
             (key(self.description_key), "Show the description"),
             (key(self.save_key), "Save the configuration"),
             (key(self.save_diff_key), "Save only the changes from defaults"),
+            (key(self.progress_key), "Show running tasks as output or as a list"),
             (key(self.help_key), "Show this help"),
             (key(self.abort_key), "Close search or an editor"),
             (key(self.quite_key), "Quit"),
@@ -378,6 +380,9 @@ class Tui:
                     current_row = self._collapse_current_group(flat_options, current_row, search_mode)
             elif key == self.search_key:
                 search_mode, search_query, current_row = True, "", 0
+            elif key == self.progress_key:
+                self.progress = "list" if self.progress == "plain" else "plain"
+                self.message = (f"Running tasks show as {'a list' if self.progress == 'list' else 'output'}", 0)
             elif key == self.help_key:
                 self._show_help(stdscr)
 

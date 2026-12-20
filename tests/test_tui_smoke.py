@@ -174,6 +174,15 @@ def test_menu_loop_save_writes_config(app, stub_curses, tmp_path):
     assert written == app.dump()
 
 
+def test_progress_key_switches_mode(app, stub_curses):
+    tui = Tui(app, "out.json")
+    screen = FakeStdscr([tui.progress_key, -1])
+    tui._menu_loop(screen)
+    assert tui.progress == "list"
+    tui._menu_loop(FakeStdscr([tui.progress_key]))
+    assert tui.progress == "plain"
+
+
 def test_tui_constructs_without_terminal():
     assert Tui(object(), "out.json").app is not None
 

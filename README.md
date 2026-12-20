@@ -126,18 +126,19 @@ The menu saves to `pyconfix_output_config.json`. The next run loads it.
 
 ## Menu keys
 
-| Key    | What it does            |
-| ------ | ----------------------- |
-| ↑ / ↓  | Move                    |
-| Enter  | Toggle or edit          |
-| c      | Collapse or expand      |
-| /      | Search                  |
-| s      | Save                    |
-| d      | Save only what changed  |
-| Ctrl+D | Show description        |
-| h      | Help                    |
-| Ctrl+A | Cancel input            |
-| q      | Quit                    |
+| Key    | What it does                  |
+| ------ | ----------------------------- |
+| ↑ / ↓  | Move                          |
+| Enter  | Toggle or edit                |
+| c      | Collapse or expand            |
+| /      | Search                        |
+| s      | Save                          |
+| d      | Save only what changed        |
+| Ctrl+D | Show description              |
+| p      | Running tasks: output or list |
+| h      | Help                          |
+| Ctrl+A | Cancel input                  |
+| q      | Quit                          |
 
 ## Options
 

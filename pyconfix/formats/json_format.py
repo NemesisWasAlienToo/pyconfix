@@ -21,4 +21,4 @@ def read(path):
         try:
             return json.load(f)
         except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid json file: {path}") from e
+            raise ValueError(f"Invalid json file: {path}: {e.msg} (line {e.lineno}, column {e.colno})") from e

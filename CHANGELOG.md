@@ -11,10 +11,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Empty
 
 ### Changed
-- Empty
+- `-o` with an unknown option, a task or a group exits with 1
+- `-p` prints `action` or `group` for tasks and groups, and exits with 1 for an unknown option
+- CLI errors print as one line
+- An unknown name in `needs` or `deps` names the option that uses it
+- Invalid YAML and JSON errors give the line and column
+- A failed `--run` names the tasks that made it fail
+- Task output lines start with the task's name with one job too
+- In the menu, a task's output stays on screen until you press Enter
+- Ctrl+C in the menu cancels the running task, or quits with 130
 
 ### Fixed
-- Empty
+- Ctrl+C in the menu printed a traceback
+- Ctrl+C in the task list left scripts running
 
 ### Deprecated
 - Empty

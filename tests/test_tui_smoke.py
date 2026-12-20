@@ -125,6 +125,8 @@ def stub_curses(monkeypatch):
     monkeypatch.setattr(curses, "cbreak", lambda *a: None, raising=False)
     monkeypatch.setattr(curses, "echo", lambda *a: None, raising=False)
     monkeypatch.setattr(curses, "nocbreak", lambda *a: None, raising=False)
+    # After a task runs in the terminal, the menu waits for Enter.
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
     monkeypatch.setattr(curses.textpad, "rectangle", lambda *a: None, raising=False)
     monkeypatch.setattr(curses.textpad, "Textbox", FakeTextbox, raising=False)
 
@@ -371,6 +373,18 @@ def test_menu_action_enter_executes(tmp_path, monkeypatch, stub_curses):
     downs = [curses.KEY_DOWN] * _rows_to(cfg, "build")
     tui._menu_loop(FakeStdscr(downs + [curses.KEY_ENTER, tui.quite_key]))
     assert ran == [True]
+
+
+@pytest.mark.parametrize("result, line", [(True, "✓ build finished in"), (False, "✗ build failed in")])
+def test_a_task_run_ends_with_a_line_and_waits(tmp_path, monkeypatch, stub_curses, result, line):
+    cfg = pyconfix()
+    cfg.add_options(ConfigOption(name="build", option_type=ConfigOptionType.ACTION,
+                                 default=lambda x: result))
+    prompts = []
+    monkeypatch.setattr("builtins.input", prompts.append)
+    tui = Tui(cfg, "out.json")
+    tui._menu_loop(FakeStdscr([curses.KEY_ENTER, tui.quite_key]))
+    assert len(prompts) == 1 and line in prompts[0] and prompts[0].endswith("press Enter ")
 
 
 def test_menu_search_type_then_abort(rich, stub_curses):

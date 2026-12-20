@@ -310,14 +310,14 @@ def test_output_lines_start_with_the_task_name(tmp_path, monkeypatch, capfd):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell")
-def test_one_job_prints_output_as_is(tmp_path, monkeypatch, capfd):
+def test_one_job_prints_the_name_too(tmp_path, monkeypatch, capfd):
     (tmp_path / "pyconfixfile.json").write_text("""{"Main": {
         "A": {"type": "action", "default": "echo one"}
     }}""")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["pyconfix", "--run", "A"])
     cli.main()
-    assert capfd.readouterr().out == "one\n"
+    assert capfd.readouterr().out == "A: one\n"
 
 
 class Terminal:

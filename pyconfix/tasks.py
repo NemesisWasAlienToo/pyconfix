@@ -52,11 +52,9 @@ class TaskRunner:
         """Run ``subprocess.Popen(*args, **kwargs)`` and return its exit code.
 
         The process gets its own group, so :meth:`cancel` kills its children too.
-        With more than one job, each line it prints starts with ``name``, so
-        tasks running at once can be told apart.
+        With a ``name``, each line it prints starts with it.
         """
-        relay = name is not None and self.jobs > 1
-        if relay:
+        if name is not None:
             kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         with self._process_lock:
             if self.cancelled:
@@ -64,7 +62,7 @@ class TaskRunner:
             process = subprocess.Popen(*args, **kwargs, start_new_session=True)
             self._processes.add(process)
         readers = []
-        if relay:
+        if name is not None:
             for pipe, stream in ((process.stdout, sys.stdout), (process.stderr, sys.stderr)):
                 reader = threading.Thread(target=self._relay, args=(pipe, stream, name), daemon=True)
                 reader.start()

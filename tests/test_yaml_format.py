@@ -193,8 +193,10 @@ def test_cli_prefers_json_schema(tmp_path, monkeypatch, capsys):
 
 
 def test_cli_without_a_schema_lists_what_it_looked_for(tmp_path, monkeypatch, capsys):
-    with pytest.raises(ValueError, match="pyconfixfile.json"):
+    with pytest.raises(SystemExit) as e:
         run_cli(tmp_path, monkeypatch, capsys)
+    assert e.value.code == 1
+    assert "pyconfixfile.json" in capsys.readouterr().err
 
 
 def test_load_schem_finds_yaml_by_default(tmp_path, monkeypatch):

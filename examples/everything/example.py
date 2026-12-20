@@ -139,7 +139,7 @@ def parse_args():
         metavar="N",
         type=int,
         default=1,
-        help="Run at most N tasks at once, default 1. With more than one, output lines start with the task's name"
+        help="Run at most N tasks at once, default 1"
     )
     parser.add_argument(
         "-v", "--value",

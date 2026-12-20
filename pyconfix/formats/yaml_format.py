@@ -53,13 +53,20 @@ def available():
     return importlib.util.find_spec("yaml") is not None
 
 
+def _describe(error):
+    """What went wrong, and where, in one line."""
+    problem = getattr(error, "problem", None) or str(error)
+    mark = getattr(error, "problem_mark", None)
+    return f"{problem} (line {mark.line + 1}, column {mark.column + 1})" if mark else problem
+
+
 def read(path):
     yaml = _import_yaml()
     with open(path, "r") as f:
         try:
             data = yaml.load(f, Loader=_loader(yaml))
         except yaml.YAMLError as e:
-            raise ValueError(f"Invalid yaml file: {path}") from e
+            raise ValueError(f"Invalid yaml file: {path}: {_describe(e)}") from e
     if not isinstance(data, dict):
         raise ValueError(f"Invalid yaml file: {path}: the top level must be a mapping")
     _check_keys(data, path)

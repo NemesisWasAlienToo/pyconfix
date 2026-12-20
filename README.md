@@ -118,13 +118,23 @@ Needs Python 3.11 or newer. Leave out `[yaml]` if you don't use YAML.
 | `pyconfix --show-disabled`      | Show disabled options        |
 | `pyconfix --version`            | Print the version            |
 
-With more than one job, each line a task prints starts with the task's name.
+Each line a task prints starts with the task's name.
 
 Without a file name, pyconfix looks for `pyconfixfile.json`, then `pyconfixfile.yaml`.
 
 The menu saves to `pyconfix_output_config.json`. The next run loads it.
 
-`--run` exits with 1 if the task fails, is disabled or doesn't exist, and with 130 if you cancel it with Ctrl+C. Otherwise it exits with 0.
+`--run` exits with 1 if the task fails, is disabled or doesn't exist, and with 130 if you cancel it with Ctrl+C. Otherwise it exits with 0. Ctrl+C in the menu also exits with 130.
+
+`-o` exits with 1 for an option that doesn't exist, a task or a group. `--print` exits with 1 for an option that doesn't exist, and shows a task as `action` and a group as `group`.
+
+Mistakes in the schema, a saved file or the command line print as one line.
+
+When a task fails because a task it needs failed, `--run` names that task:
+
+```text
+Task 'BROKEN_RELEASE' failed due to 'FLAKY'
+```
 
 ## Menu keys
 
@@ -549,7 +559,7 @@ pyconfix -j 4                  # the same, from the menu
 
 A task that several others need runs once. The others wait for its result.
 
-With more than one job, each line a shell task prints starts with the task's name, in cyan on a terminal:
+Each line a shell task prints starts with the task's name, in cyan on a terminal:
 
 ```text
 LINT: Linting...
@@ -559,12 +569,13 @@ LINT: Lint done
 
 Set `NO_COLOR` to turn the color off. What a Python task prints has no name in front.
 
-In the menu, `--progress=list` shows the running tasks instead of their output: a spinner while each runs, then ✓ or ✗ and the time it took. Press `p` in the menu to switch between the two.
+In the menu, a task's output stays on screen when it ends, with a line saying how it went, until you press Enter. `--progress=list` shows the running tasks instead of their output: a spinner while each runs, then ✓ or ✗ and the time it took. Press `p` in the menu to switch between the two.
 
-To cancel, press `q` in the list, or Ctrl+C with `--run`. No new tasks start, and running scripts are stopped.
+To cancel, press Ctrl+C, or `q` in the list. No new tasks start, and running scripts are stopped. In the menu, you go back to it.
 
 * A script can't open the terminal, so password prompts like `sudo`'s fail. Reading from stdin works.
-* With more than one job, a script that starts a background process finishes when that process does.
+* A script's output goes through pyconfix, not straight to the terminal, so tools that check for one print without colors.
+* A script that starts a background process finishes when that process does.
 
 See the [parallel example](examples/parallel).
 
@@ -764,7 +775,7 @@ TEST() ;&& CLEAN()            # both, in order: ;&& ;||
 * A disabled option is `None`
 * Doing math with `None` results in `None`
 * `&&` and `||` stop as soon as they know the result
-* `@` and `;` bind tighter than `&&` and `||`
+* `@&&` and `;&&` group like `&&`, and `@||` and `;||` like `||`
 * If both sides raise an error, you get an `ExceptionGroup`
 
 ## YAML
@@ -991,7 +1002,7 @@ Everything below is imported from `pyconfix`.
 | --------------------------------------------------------------------- | ------------------------------------------ |
 | `load_schema(schema_files=None)`                                        | Load schema files                          |
 | `apply_config(config_files=None, overlay=None)`                       | Apply saved files, then a dict of values   |
-| `run(output_file=..., show_disabled=False, save_func=None)`           | Open the menu                              |
+| `run(output_file=..., show_disabled=False, save_func=None, progress="plain", jobs=1)` | Open the menu               |
 | `save(output_file=..., output_diff=False, save_func=None)`            | Save without the menu                      |
 | `include(other, parent=None)`                                         | Add the options of another config          |
 | `add_options(*options, parent=None)`                                  | Add options, or add them to a group        |

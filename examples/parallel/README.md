@@ -6,7 +6,7 @@ Tasks that run side by side.
 pyconfix --run RELEASE -j 4
 ```
 
-`-j 4` runs up to 4 tasks at once, and each line a task prints starts with its name. Without it, tasks run one at a time.
+`-j 4` runs up to 4 tasks at once. Without it, tasks run one at a time. Each line a task prints starts with its name.
 
 To watch the tasks run, open the menu with the list view and run `RELEASE` or `BROKEN_RELEASE`:
 
@@ -14,7 +14,7 @@ To watch the tasks run, open the menu with the list view and run `RELEASE` or `B
 pyconfix -j 4 --progress=list
 ```
 
-Press `q` while it runs to cancel.
+Press `q` or Ctrl+C while it runs to cancel.
 
 * `@&&` runs both sides at once
 * `;&&` runs both sides in order, even if the first fails

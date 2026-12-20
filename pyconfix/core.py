@@ -30,6 +30,10 @@ def _enum_choice_exists(config, key):
         for opt in config.option_map.values()
     )
 
+class UnknownOptionError(AttributeError):
+    """A name that is not an option or an enum choice."""
+
+
 class EvaluationSession:
     """Evaluates dependencies and actions for one top-level call.
 
@@ -139,6 +143,21 @@ class EvaluationSession:
         if not callable(option.dependencies): raise ValueError('Not callable dependencies')
         return self._evaluate(option, "available", option.dependencies)
 
+    def _unknown_name(self, name):
+        """The error for ``name``, saying who used it if we know."""
+        if not self.chain:
+            return f"'{name}' doesn't exist"
+        kind, user = self.chain[-1]
+        verb = {"needs": "needs", "available": "depends on"}.get(kind, "uses")
+        return f"{user} {verb} '{name}', which doesn't exist"
+
+    def failed_tasks(self):
+        """Names of the tasks whose own script or function returned false."""
+        with self._cache_lock:
+            futures = [(name, f) for (kind, name), f in self.cache.items() if kind == "action"]
+        return [name for name, f in futures
+                if f.done() and f.exception() is None and f.result() is False]
+
     def get_option(self, name):
         return self.config.get_option(name)
 
@@ -154,7 +173,7 @@ class EvaluationSession:
         if opt is None:
             if _enum_choice_exists(self.config, name):
                 return name
-            raise AttributeError(f"Invalid key: '{name}'")
+            raise UnknownOptionError(self._unknown_name(name))
         if not self._is_option_available(opt):
             if opt.option_type == ConfigOptionType.ACTION:
                 return lambda: None
@@ -329,7 +348,7 @@ class Core:
         if opt is None:
             if _enum_choice_exists(self, name):
                 return name
-            raise AttributeError(f"Invalid key: '{name}'")
+            raise UnknownOptionError(f"'{name}' doesn't exist")
         if not self._is_option_available(opt):
             if opt.option_type == ConfigOptionType.ACTION:
                 return lambda : (None, [])

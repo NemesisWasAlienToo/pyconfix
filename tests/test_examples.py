@@ -77,14 +77,14 @@ def test_tasks_need_a_release(example):
     assert cli("--run", "DEPLOY").returncode == 1
     result = cli("--run", "DEPLOY", "-o", "RELEASE=true")
     assert result.returncode == 0
-    assert result.stdout.split("\n")[-4:-1] == ["Build done", "Testing...", "Deploying..."]
+    assert result.stdout.split("\n")[-4:-1] == ["BUILD: Build done", "TEST: Testing...", "DEPLOY: Deploying..."]
 
 
 def test_aliases_from_their_own_file(example):
     example("aliases")
     assert pyconfix().load_schema().USB_DRIVER == "MODULE"
-    assert cli("--run", "GREET").stdout == "Hello\n"
-    assert cli("--run", "GOODBYE").stdout == "Goodbye\n"
+    assert cli("--run", "GREET").stdout == "GREET: Hello\n"
+    assert cli("--run", "GOODBYE").stdout == "GOODBYE: Goodbye\n"
 
 
 def test_checks_run_at_load(example):

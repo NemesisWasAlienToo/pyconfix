@@ -559,7 +559,7 @@ def test_string_dependency_may_name_an_option_added_later():
 def test_string_dependency_with_unknown_name_fails_when_read():
     core = Core()
     core.add_options(ConfigOption("N", 1, dependencies="F"))
-    with pytest.raises(AttributeError, match="Invalid key: 'F'"):
+    with pytest.raises(AttributeError, match="N depends on 'F', which doesn't exist"):
         core.N
 
 
@@ -597,7 +597,7 @@ def test_enum_choice_attribute_is_case_sensitive():
     core = Core()
     core.add_options(ConfigOption("MODE", "DEBUG", choices=["DEBUG", "INFO"]))
     assert core.DEBUG == "DEBUG"
-    with pytest.raises(AttributeError, match="Invalid key: 'debug'"):
+    with pytest.raises(AttributeError, match="'debug' doesn't exist"):
         core.debug
 
 
@@ -606,7 +606,7 @@ def test_enum_choice_token_in_dependency_is_case_sensitive():
     core.add_options(
         ConfigOption("MODE", "DEBUG", choices=["DEBUG", "INFO"]),
         ConfigOption("N", 1, dependencies="MODE == debug"))
-    with pytest.raises(AttributeError, match="Invalid key: 'debug'"):
+    with pytest.raises(AttributeError, match="N depends on 'debug', which doesn't exist"):
         core.N
 
 

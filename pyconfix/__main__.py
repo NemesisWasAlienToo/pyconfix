@@ -2,8 +2,13 @@ import argparse
 import os
 import sys
 from ._version import __version__ as VERSION
+from .core import UnknownOptionError
 from .option import ConfigOptionType
 from .runner import pyconfix
+
+# Mistakes in the schema, the saved files or the command line. They print as
+# one line; any other error is a bug and keeps its traceback.
+USER_ERRORS = (ValueError, UnknownOptionError, OSError)
 
 def run_action(config, name, show_value, show_trace, jobs=1):
     """Run the action ``name`` and return whether it succeeded."""
@@ -28,8 +33,23 @@ def run_action(config, name, show_value, show_trace, jobs=1):
         print(f"Task '{name}' is disabled", file=sys.stderr)
         return False
     if value is False:
-        print(f"Task '{name}' failed", file=sys.stderr)
+        causes = [cause for cause in session.failed_tasks() if cause != option.name]
+        reason = " due to " + ", ".join(f"'{cause}'" for cause in causes) if causes else ""
+        print(f"Task '{name}' failed{reason}", file=sys.stderr)
         return False
+    return True
+
+def print_option(config, name):
+    """Print the value of the option ``name`` and return whether it exists."""
+    option = config.get_option(name)
+    if option is None:
+        print(f"'{name}' is not an option", file=sys.stderr)
+        return False
+    # Tasks and groups have no value to print.
+    if option.option_type in (ConfigOptionType.ACTION, ConfigOptionType.GROUP):
+        print(f"{name}: {option.option_type}")
+    else:
+        print(f"{name}: {config.get(name)}")
     return True
 
 def parse_args():
@@ -67,7 +87,7 @@ def parse_args():
         metavar="N",
         type=int,
         default=1,
-        help="Run at most N tasks at once, default 1. With more than one, output lines start with the task's name"
+        help="Run at most N tasks at once, default 1"
     )
     parser.add_argument(
         "-v", "--value",
@@ -134,7 +154,31 @@ def parse_args():
 
 def main():
     args = parse_args()
+    try:
+        run(args)
+    except BaseExceptionGroup as group:
+        # Both sides of a parallel operator failed.
+        errors, others = group.split(USER_ERRORS)
+        if others:
+            raise
+        _exit_with(_leaves(errors))
+    except USER_ERRORS as error:
+        _exit_with([error])
+    except KeyboardInterrupt:
+        # Ctrl+C in the menu, or while loading.
+        sys.exit(130)
 
+def _leaves(error):
+    if isinstance(error, BaseExceptionGroup):
+        return [leaf for inner in error.exceptions for leaf in _leaves(inner)]
+    return [error]
+
+def _exit_with(errors):
+    for error in errors:
+        print(error, file=sys.stderr)
+    sys.exit(1)
+
+def run(args):
     if args.print and args.dump:
         print("Incompatible flag combination: --print, --dump")
         exit(1)
@@ -144,6 +188,14 @@ def main():
     # 1. Build the config and load the schema explicitly.
     config = pyconfix()
     config.load_schema(schema_files=args.schema_files or None)
+    for key in args.option:
+        option = config.get_option(key)
+        if option is None:
+            print(f"'{key}' is not an option", file=sys.stderr)
+            sys.exit(1)
+        if option.option_type in (ConfigOptionType.ACTION, ConfigOptionType.GROUP):
+            print(f"'{key}' has no value to set", file=sys.stderr)
+            sys.exit(1)
 
     # 2. Apply saved selections: the cached output file (if present), then any
     #    -l files and -o key=value overrides.
@@ -155,7 +207,7 @@ def main():
     if args.cli or args.print or args.dump or args.run:
         succeeded = not args.run or run_action(config, args.run, args.value, args.trace, args.jobs)
         if args.print:
-            print(f"{args.print}: {config.get(args.print)}")
+            succeeded = print_option(config, args.print) and succeeded
         elif args.dump:
             print(config.dump())
         elif not args.run:

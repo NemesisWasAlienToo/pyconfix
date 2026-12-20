@@ -18,11 +18,13 @@ import curses
 import curses.textpad
 import curses.ascii
 import os
+import sys
 import textwrap
 import time
 from functools import cached_property
 
 from .option import ConfigOptionType
+from .tasks import _colored
 
 
 class Tui:
@@ -412,7 +414,7 @@ class Tui:
             curses.nocbreak()
             stdscr.keypad(False)
             curses.endwin()
-            self.app._execute_action(selected_option, self.jobs)
+            self._run_in_terminal(selected_option)
             stdscr = curses.initscr()
             curses.noecho()
             curses.cbreak()
@@ -422,6 +424,31 @@ class Tui:
     # ------------------------------------------------------------------ #
     # Running tasks
     # ------------------------------------------------------------------ #
+
+    def _run_in_terminal(self, option):
+        """Run ``option`` with its output on the terminal, then wait for Enter,
+        so the output stays until you have read it."""
+        symbols = self.symbols
+        session = self.app.create_evaluation_session(jobs=self.jobs)
+        start = time.monotonic()
+        try:
+            ok = session.get(option.name)() is not False
+            took = f"in {time.monotonic() - start:.1f}s"
+            if ok:
+                line = f"{symbols['done']} {option.name} finished {took}"
+            else:
+                causes = [cause for cause in session.failed_tasks() if cause != option.name]
+                reason = " due to " + ", ".join(f"'{cause}'" for cause in causes) if causes else ""
+                line = f"{symbols['failed']} {option.name} failed {took}{reason}"
+        except KeyboardInterrupt:
+            # The session has already stopped the running tasks.
+            ok, line = False, f"{symbols['failed']} {option.name} cancelled"
+        if _colored(sys.stdout):
+            line = f"\033[1;{'32' if ok else '31'}m{line}\033[0m"
+        try:
+            input(f"\n{line} {symbols['dot']} press Enter ")
+        except (KeyboardInterrupt, EOFError):
+            pass  # Ctrl+C returns to the menu too.
 
     def _watch_action(self, stdscr, option):
         """Run ``option`` and list its tasks until it ends.
@@ -441,35 +468,42 @@ class Tui:
         try:
             frame = 0
             while True:
-                finished = future.done()
-                now = time.monotonic()
-                for (kind, name), task in list(session.cache.items()):
-                    if kind != "action":
-                        continue
-                    row = tasks.setdefault(name, [now, None, None])
-                    if task.done() and row[1] is None:
-                        row[1:] = [now, task.exception() is None and bool(task.result())]
-                self._draw_tasks(stdscr, option, session.runner.cancelled, tasks, start, now, frame,
-                                 future if finished else None)
-                # Repaint everything, so output that slipped through is gone next frame.
-                stdscr.redrawwin()
-                os.dup2(screen, 1)
-                stdscr.refresh()
-                key = stdscr.getch()
-                os.dup2(quiet, 1)
-                if key in (self.quite_key, self.abort_key):
-                    session.runner.cancel()
-                if finished:
-                    break
-                frame += 1
-                time.sleep(0.1)
+                try:
+                    finished = future.done()
+                    now = time.monotonic()
+                    for (kind, name), task in list(session.cache.items()):
+                        if kind != "action":
+                            continue
+                        row = tasks.setdefault(name, [now, None, None])
+                        if task.done() and row[1] is None:
+                            row[1:] = [now, task.exception() is None and bool(task.result())]
+                    self._draw_tasks(stdscr, option, session.runner.cancelled, tasks, start, now, frame,
+                                     future if finished else None)
+                    # Repaint everything, so output that slipped through is gone next frame.
+                    stdscr.redrawwin()
+                    os.dup2(screen, 1)
+                    stdscr.refresh()
+                    key = stdscr.getch()
+                    os.dup2(quiet, 1)
+                    if key in (self.quite_key, self.abort_key):
+                        session.runner.cancel()
+                    if finished:
+                        break
+                    frame += 1
+                    time.sleep(0.1)
+                except KeyboardInterrupt:
+                    os.dup2(quiet, 1)
+                    session.runner.cancel()  # Ctrl+C works like the cancel key.
         finally:
             stdscr.nodelay(False)
             os.dup2(screen, 1)
             os.dup2(errors, 2)
             for fd in (quiet, screen, errors):
                 os.close(fd)
-        stdscr.getch()
+        try:
+            stdscr.getch()
+        except KeyboardInterrupt:
+            pass  # Any key closes the list, Ctrl+C too.
 
     def _draw_tasks(self, stdscr, option, cancelled, tasks, start, now, frame, outcome):
         """Title bar, one row per task, and a status line."""

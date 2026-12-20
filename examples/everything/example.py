@@ -129,6 +129,19 @@ def parse_args():
         help="Runs an action"
     )
     parser.add_argument(
+        "--progress",
+        choices=["plain", "list"],
+        default="plain",
+        help="How the menu shows running tasks: their output, or a list of them (default plain)"
+    )
+    parser.add_argument(
+        "-j", "--jobs",
+        metavar="N",
+        type=int,
+        default=1,
+        help="Run at most N tasks at once, default 1. With more than one, output lines start with the task's name"
+    )
+    parser.add_argument(
         "-v", "--value",
         action="store_true",
         help="Print the action's return value (used with --run)"
@@ -166,6 +179,8 @@ def parse_args():
         help="Pass key=value pairs. Can be used multiple times."
     )
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
     options_dict = {}
     for item in args.option:
         if "=" not in item:
@@ -208,14 +223,17 @@ def main():
     # Run pyconfix ##################################
     #################################################
     if not args.cli:
-        config.run(output_file=default_output_file, show_disabled=True, save_func=custom_save)
+        config.run(output_file=default_output_file, show_disabled=True, save_func=custom_save,
+                   progress=args.progress, jobs=args.jobs)
     else:
         ### Option values can be accessed as attributes.
-        ### Actions can then be run by calling them as methods.
         ### Options can also be retrieved using the get method.
+        ### Actions run in a session, which runs at most `jobs` tasks at once.
         succeeded = True
         if args.run:
-            value, trace = config.get(args.run)()
+            session = config.create_evaluation_session(jobs=args.jobs)
+            value = session.get(args.run)()
+            trace = session.trace
             ### A disabled action has an empty trace, and a failed one returns False.
             succeeded = bool(trace) and value is not False
             if args.value:

@@ -55,6 +55,9 @@ def tokenize(expression: str):
                 raise ValueError(f"Unterminated string literal: {expression[start:]}")
             i += 1  # include closing quote
             tokens.append(expression[start:i])
+        elif expression[i:i+3] in ('@&&', '@||', ';&&', ';||'):
+            tokens.append(expression[i:i+3])
+            i += 3
         elif char in ('&', '|', '!', '=', '>', '<', '+', '-', '*', '/', '^', '%'):
             # Check for two-character operators
             if i + 1 < n and expression[i:i+2] in ('&&', '||', '==', '!=', '>=', '<=', '>>', '<<', '**'):
@@ -85,8 +88,10 @@ def shunting_yard(tokens, precedence=None):
       ^   : 4
       |   : 3
       ==, !=, >, <, >=, <= : 2
-      &&  : 1
-      ||  : 0
+      &&, @&&, ;&& : 1
+      ||, @||, ;|| : 0
+    ``@`` runs both sides at once and ``;`` both sides in order; neither
+    changes how the expression groups.
     A name directly followed by ``()`` is a call and becomes a ``()`` token right
     after that name. Calls take no arguments.
     """
@@ -102,8 +107,8 @@ def shunting_yard(tokens, precedence=None):
             '^': 4,
             '|': 3,
             '==': 2, '!=': 2, '>': 2, '<': 2, '>=': 2, '<=': 2,
-            '&&': 1,
-            '||': 0,
+            '&&': 1, '@&&': 1, ';&&': 1,
+            '||': 0, '@||': 0, ';||': 0,
         }
     right_associative = {'!', '**'}
     # Prefix operators have no left operand, so pushing one never pops anything.
@@ -213,25 +218,33 @@ class BooleanExpressionParser:
         else:
             raise ValueError(f"Unknown operator: {op}")
 
-    def _operation(self, op, right, left=None):
-        """A function computing ``op``. && and || only run ``right`` if needed."""
-        if op == '&&':
-            return lambda: bool(left()) and bool(right())
-        if op == '||':
-            return lambda: bool(left()) or bool(right())
-        if left is None:
-            return lambda: self.eval_operator(op, right())
-        return lambda: self.eval_operator(op, left=left(), right=right())
+    def _lazy_operation(self, op, get_right, get_left=None, run=None):
+        """A function computing ``op``. && and || only run ``get_right`` if needed.
 
-    def _call(self, name, operand):
+        ``@`` and ``;`` hand both sides to ``run``: at once, or in order.
+        """
+        if op[0] in '@;':
+            def both():
+                left, right = run([get_left, get_right], in_order=op[0] == ';')
+                return self.eval_operator(op[1:], left=left, right=right)
+            return both
+        if op == '&&':
+            return lambda: bool(get_left()) and bool(get_right())
+        if op == '||':
+            return lambda: bool(get_left()) or bool(get_right())
+        if get_left is None:
+            return lambda: self.eval_operator(op, get_right())
+        return lambda: self.eval_operator(op, left=get_left(), right=get_right())
+
+    def _lazy_call(self, name, lookup):
         def call():
-            function = operand()
-            if not callable(function):
+            target = lookup()
+            if not callable(target):
                 raise ValueError(f"'{name}' cannot be called")
-            return function()
+            return target()
         return call
 
-    def _operand(self, token, getter):
+    def _lazy_value(self, token, getter):
         """A function giving the value of ``token``."""
         if token == 'true':
             return lambda: True
@@ -249,37 +262,38 @@ class BooleanExpressionParser:
             return lambda: token[1:-1]
         return lambda: getter(token)
 
-    def evaluate_postfix(self, tokens, getter, allow_calls=False):
+    def evaluate_postfix(self, tokens, getter, allow_calls=False, run=None):
         """
         Evaluates a postfix expression given:
         - tokens: list of tokens in postfix order,
         - getter: a function that returns the value for a given token,
-        - allow_calls: whether ``NAME()`` is allowed; raises ValueError if not.
+        - allow_calls: whether ``NAME()`` is allowed; raises ValueError if not,
+        - run: runs the sides of ``@`` and ``;``, like :meth:`TaskRunner.run`.
 
         Nothing runs until the whole expression is built, so a malformed one has
         no side effects and && and || can skip their right side.
         """
-        stack = []
+        lazy_values = []
         previous = None
         for token in tokens:
             if token == '()':
                 if not allow_calls:
                     raise ValueError(f"Calls are not allowed in this context: {previous}()")
-                stack.append(self._call(previous, stack.pop()))
+                lazy_values.append(self._lazy_call(previous, lazy_values.pop()))
             elif token in ('!', 'u-'):
-                if not stack:
+                if not lazy_values:
                     raise ValueError(f"Missing operand for '{token}'")
-                stack.append(self._operation(token, stack.pop()))
+                lazy_values.append(self._lazy_operation(token, lazy_values.pop()))
             elif token.replace('.', '', 1).isdigit() or token.isalnum() or '_' in token \
                     or (token.startswith("'") and token.endswith("'")):
-                stack.append(self._operand(token, getter))
+                lazy_values.append(self._lazy_value(token, getter))
             else:
-                if len(stack) < 2:
+                if len(lazy_values) < 2:
                     raise ValueError(f"Missing operands for '{token}'")
-                right = stack.pop()
-                left = stack.pop()
-                stack.append(self._operation(token, right, left))
+                get_right = lazy_values.pop()
+                get_left = lazy_values.pop()
+                lazy_values.append(self._lazy_operation(token, get_right, get_left, run))
             previous = token
-        if len(stack) != 1:
+        if len(lazy_values) != 1:
             raise ValueError("Invalid expression: extra items remain on the stack")
-        return stack[0]()
+        return lazy_values[0]()

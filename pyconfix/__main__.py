@@ -5,13 +5,20 @@ from ._version import __version__ as VERSION
 from .option import ConfigOptionType
 from .runner import pyconfix
 
-def run_action(config, name, show_value, show_trace):
+def run_action(config, name, show_value, show_trace, jobs=1):
     """Run the action ``name`` and return whether it succeeded."""
     option = config.get_option(name)
     if option is None or option.option_type != ConfigOptionType.ACTION:
         print(f"'{name}' is not a task", file=sys.stderr)
         return False
-    value, trace = config.get(name)()
+    session = config.create_evaluation_session(jobs=jobs)
+    try:
+        value = session.get(name)()
+    except KeyboardInterrupt:
+        # The session has already stopped the running tasks.
+        print(f"Task '{name}' cancelled", file=sys.stderr)
+        sys.exit(130)
+    trace = session.trace
     if show_value:
         print(f"Value: {value}")
     if show_trace:
@@ -48,6 +55,19 @@ def parse_args():
         "-r", "--run",
         metavar="ACTION",
         help="Runs an action"
+    )
+    parser.add_argument(
+        "--progress",
+        choices=["plain", "list"],
+        default="plain",
+        help="How the menu shows running tasks: their output, or a list of them (default plain)"
+    )
+    parser.add_argument(
+        "-j", "--jobs",
+        metavar="N",
+        type=int,
+        default=1,
+        help="Run at most N tasks at once, default 1. With more than one, output lines start with the task's name"
     )
     parser.add_argument(
         "-v", "--value",
@@ -93,6 +113,8 @@ def parse_args():
         help="Pass key=value pairs. Can be used multiple times."
     )
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
     options_dict = {}
     for item in args.option:
         if "=" not in item:
@@ -131,7 +153,7 @@ def main():
 
     # 3. Either run the interactive TUI or answer the headless query.
     if args.cli or args.print or args.dump or args.run:
-        succeeded = not args.run or run_action(config, args.run, args.value, args.trace)
+        succeeded = not args.run or run_action(config, args.run, args.value, args.trace, args.jobs)
         if args.print:
             print(f"{args.print}: {config.get(args.print)}")
         elif args.dump:
@@ -142,7 +164,8 @@ def main():
         if not succeeded:
             sys.exit(1)
     else:
-        config.run(output_file=output_file, show_disabled=args.show_disabled)
+        config.run(output_file=output_file, show_disabled=args.show_disabled,
+                   progress=args.progress, jobs=args.jobs)
 
 if __name__ == "__main__":
     main()

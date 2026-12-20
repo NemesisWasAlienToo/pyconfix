@@ -130,7 +130,8 @@ class ConfigOption:
         setattr(self, f"postfix_{field}", postfix)
 
         return lambda x: BooleanExpressionParser().evaluate_postfix(
-            postfix, getter=lambda key: getattr(x, key), allow_calls=allow_calls)
+            postfix, getter=lambda key: getattr(x, key), allow_calls=allow_calls,
+            run=x.runner.run)
 
     @property
     def value(self):

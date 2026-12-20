@@ -44,11 +44,14 @@ class FakeStdscr:
     """Minimal curses window stand-in that feeds a scripted key sequence and
     falls back to the quit key so loops always terminate."""
 
+    encoding = "utf-8"
+
     def __init__(self, keys, quit_key=ord('q'), size=(24, 80)):
         self.keys = list(keys)
         self.quit_key = quit_key
         self._size = size
         self.drawn = []
+        self.lines = {}  # y -> the text on that row, as last drawn
 
     def getch(self):
         return self.keys.pop(0) if self.keys else self.quit_key
@@ -57,10 +60,26 @@ class FakeStdscr:
         return self._size
 
     def keypad(self, *a): pass
-    def clear(self): pass
+    def erase(self): self.lines = {}
+    def clear(self): self.erase()
     def border(self, *a): pass
-    def addstr(self, *a): self.drawn.append(a)
+    def addnstr(self, y, x, text, n, *a): self.addstr(y, x, text[:n], *a)
     def refresh(self): pass
+    def nodelay(self, *a): pass
+    def redrawwin(self): pass
+
+    def addstr(self, y, x, text, *a):
+        self.drawn.append((y, x, text, *a))
+        line = self.lines.get(y, "").ljust(x)
+        self.lines[y] = line[:x] + text + line[x + len(text):]
+
+    def row(self, name):
+        """The words after ``name`` on its row, as last drawn."""
+        for line in self.lines.values():
+            words = line.split()
+            if name in words:
+                return " ".join(words[words.index(name) + 1:])
+        raise AssertionError(f"{name} was not drawn")
     def timeout(self, *a): pass
     def attron(self, *a): pass
     def attroff(self, *a): pass
@@ -92,6 +111,7 @@ class FakeTextbox:
 @pytest.fixture
 def stub_curses(monkeypatch):
     monkeypatch.setattr(curses, "curs_set", lambda *a: None, raising=False)
+    monkeypatch.setattr(curses, "has_colors", lambda: False, raising=False)
     monkeypatch.setattr(curses, "start_color", lambda *a: None, raising=False)
     monkeypatch.setattr(curses, "use_default_colors", lambda *a: None, raising=False)
     monkeypatch.setattr(curses, "init_pair", lambda *a: None, raising=False)
@@ -152,6 +172,15 @@ def test_menu_loop_save_writes_config(app, stub_curses, tmp_path):
     tui._menu_loop(FakeStdscr([tui.save_key, ord(' '), tui.quite_key]))
     written = json.loads((tmp_path / "out.json").read_text())
     assert written == app.dump()
+
+
+def test_progress_key_switches_mode(app, stub_curses):
+    tui = Tui(app, "out.json")
+    screen = FakeStdscr([tui.progress_key, -1])
+    tui._menu_loop(screen)
+    assert tui.progress == "list"
+    tui._menu_loop(FakeStdscr([tui.progress_key]))
+    assert tui.progress == "plain"
 
 
 def test_tui_constructs_without_terminal():
@@ -263,7 +292,7 @@ def test_menu_help_page_opens_and_returns(rich, stub_curses):
     tui = Tui(rich, "out.json")
     screen = FakeStdscr([tui.help_key, curses.KEY_DOWN, ord('q'), tui.quite_key])
     tui._menu_loop(screen)
-    assert any("Help Page" in a for row in screen.drawn for a in row if isinstance(a, str))
+    assert any(" Help " in a for row in screen.drawn for a in row if isinstance(a, str))
 
 
 def test_menu_description_page_opens_and_returns(rich, stub_curses):

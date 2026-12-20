@@ -1,7 +1,7 @@
 """What the TUI must do for disabled options.
 
 Pins the behaviour that depends on an option being treated as disabled: the row
-shows ``[disabled]``, Enter does nothing, reads and saves give None, and the
+shows ``disabled``, Enter does nothing, reads and saves give None, and the
 option works again once enabled.
 """
 
@@ -70,15 +70,6 @@ def play(cfg, keys, show_disabled=True, output="out.json"):
     return tui, screen
 
 
-def row_text(screen, name):
-    """The option's row as last drawn."""
-    for call in reversed(screen.drawn):
-        text = call[-1]
-        if isinstance(text, str) and (text.startswith(f"{name}:") or text.startswith(f"({name})")):
-            return text
-    raise AssertionError(f"{name} was not drawn")
-
-
 def rows_to(cfg, name):
     return [o.name for o in cfg.options].index(name)
 
@@ -96,53 +87,53 @@ def press_on(cfg, name, keys):
 @pytest.mark.parametrize("name", GATED)
 def test_disabled_option_shows_disabled(cfg, name):
     _, screen = play(cfg, [TOGGLE])
-    assert row_text(screen, name) == f"{name}: [disabled]"
+    assert screen.row(name) == "disabled"
 
 
 def test_disabled_action_shows_disabled(cfg, ran):
     _, screen = play(cfg, [TOGGLE])
-    assert row_text(screen, "go") == "(go) [disabled]"
+    assert screen.row("go") == "disabled"
 
 
 def test_dependent_of_disabled_option_shows_disabled(cfg):
     _, screen = play(cfg, [TOGGLE])
-    assert row_text(screen, "CHILD_OF_NUM") == "CHILD_OF_NUM: [disabled]"
+    assert screen.row("CHILD_OF_NUM") == "disabled"
 
 
 def test_option_disabled_at_startup_shows_disabled_on_first_frame(cfg):
     cfg.get_option("FEATURE").value = False
     _, screen = play(cfg, [])
-    assert row_text(screen, "NUM") == "NUM: [disabled]"
+    assert screen.row("NUM") == "disabled"
 
 
 @pytest.mark.parametrize("name, text", [
-    ("FLAG", "FLAG: True"), ("NUM", "NUM: 5"), ("TXT", "TXT: hi"), ("LEVEL", "LEVEL: B"),
+    ("FLAG", "on"), ("NUM", "5"), ("TXT", "hi"), ("LEVEL", "B"),
 ])
 def test_enabled_again_shows_the_value(cfg, name, text):
     _, screen = play(cfg, [TOGGLE, TOGGLE])
-    assert row_text(screen, name) == text
+    assert screen.row(name) == text
 
 
 def test_enabled_action_is_not_marked(cfg, ran):
     _, screen = play(cfg, [TOGGLE, TOGGLE])
-    assert row_text(screen, "go") == "(go)"
+    assert screen.row("go") == "task"
 
 
 def test_unrelated_option_is_not_marked(cfg):
     _, screen = play(cfg, [TOGGLE])
-    assert row_text(screen, "FREE") == "FREE: 7"
+    assert screen.row("FREE") == "7"
 
 
 def test_disabled_option_is_hidden_by_default(cfg):
     cfg.get_option("FEATURE").value = False
     _, screen = play(cfg, [], show_disabled=False)
     with pytest.raises(AssertionError):
-        row_text(screen, "NUM")
+        screen.row("NUM")
 
 
 def test_search_shows_disabled_option_as_disabled(cfg):
     _, screen = play(cfg, [TOGGLE, ord("/"), ord("N"), ord("U"), ord("M")] + EXIT_SEARCH)
-    assert row_text(screen, "NUM") == "NUM: [disabled]"
+    assert screen.row("NUM") == "disabled"
 
 
 # --------------------------------------------------------------------------- #
@@ -256,15 +247,15 @@ def reloaded(cfg, tmp_path):
 
 def test_reloaded_disabled_option_shows_disabled(reloaded):
     _, screen = play(reloaded, [])
-    assert row_text(screen, "NUM") == "NUM: [disabled]"
+    assert screen.row("NUM") == "disabled"
 
 
 @pytest.mark.parametrize("name, text", [
-    ("FLAG", "FLAG: True"), ("NUM", "NUM: 5"), ("TXT", "TXT: hi"), ("LEVEL", "LEVEL: B"),
+    ("FLAG", "on"), ("NUM", "5"), ("TXT", "hi"), ("LEVEL", "B"),
 ])
 def test_reloaded_option_gets_its_default_when_enabled(reloaded, name, text):
     _, screen = play(reloaded, [TOGGLE])
-    assert row_text(screen, name) == text
+    assert screen.row(name) == text
 
 
 def test_reloaded_option_is_editable_when_enabled(reloaded, monkeypatch):

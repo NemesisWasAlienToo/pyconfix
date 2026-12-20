@@ -8,6 +8,7 @@ Each folder works on its own. Go into a folder and run the command.
 | [options](options)             | Every kind of setting              | `pyconfix`                |
 | [dependencies](dependencies)   | Options that depend on others      | `pyconfix`                |
 | [tasks](tasks)                 | Shell tasks that run other tasks   | `pyconfix --run DEPLOY`   |
+| [parallel](parallel)           | Tasks that run side by side        | `pyconfix --run RELEASE -j 4` |
 | [aliases](aliases)             | Reusable enums and tasks           | `pyconfix --run GOODBYE`  |
 | [checks](checks)               | Checks that run at load            | `pyconfix`                |
 | [include](include)             | Splitting a config across files    | `pyconfix`                |

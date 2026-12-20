@@ -60,6 +60,7 @@ Deploying...
 * [Include](#include)
 * [Tasks](#tasks)
 * [Running other tasks](#running-other-tasks)
+* [Running tasks at once](#running-tasks-at-once)
 * [Checks](#checks)
 * [Aliases](#aliases)
 * [Expressions](#expressions)
@@ -82,6 +83,7 @@ Deploying...
 * Settings: bool, int, string, enum and groups
 * Tasks written as shell scripts or Python functions
 * Tasks that run other tasks
+* Tasks that run side by side, shown live as a list in the menu
 * Options that turn on and off based on other options
 * A terminal menu with search
 * Schemas in YAML or JSON, or options in Python
@@ -100,40 +102,45 @@ Needs Python 3.11 or newer. Leave out `[yaml]` if you don't use YAML.
 
 ## Command line
 
-| Command                       | What it does                 |
-| ----------------------------- | ---------------------------- |
-| `pyconfix`                    | Open the menu                |
-| `pyconfix file.yaml`          | Use a specific schema        |
-| `pyconfix --run NAME`         | Run a task                   |
-| `pyconfix --run NAME -v`      | Also print its return value  |
-| `pyconfix --run NAME -t`      | Also print the tasks it ran  |
-| `pyconfix --print NAME`       | Print an option's value      |
-| `pyconfix --dump`             | Print all values             |
-| `pyconfix -o NAME=VALUE`      | Set a value for this run     |
-| `pyconfix -l saved.json`      | Load saved settings          |
-| `pyconfix --show-disabled`    | Show disabled options        |
-| `pyconfix --version`          | Print the version            |
+| Command                         | What it does                 |
+| ------------------------------- | ---------------------------- |
+| `pyconfix`                      | Open the menu                |
+| `pyconfix file.yaml`            | Use a specific schema        |
+| `pyconfix --run NAME`           | Run a task                   |
+| `pyconfix --run NAME -v`        | Also print its return value  |
+| `pyconfix --run NAME -t`        | Also print the tasks it ran  |
+| `pyconfix --run NAME -j 4`      | Run at most 4 tasks at once  |
+| `pyconfix -j 4 --progress=list` | Show running tasks as a list |
+| `pyconfix --print NAME`         | Print an option's value      |
+| `pyconfix --dump`               | Print all values             |
+| `pyconfix -o NAME=VALUE`        | Set a value for this run     |
+| `pyconfix -l saved.json`        | Load saved settings          |
+| `pyconfix --show-disabled`      | Show disabled options        |
+| `pyconfix --version`            | Print the version            |
+
+With more than one job, each line a task prints starts with the task's name.
 
 Without a file name, pyconfix looks for `pyconfixfile.json`, then `pyconfixfile.yaml`.
 
 The menu saves to `pyconfix_output_config.json`. The next run loads it.
 
-`--run` exits with 1 if the task fails, is disabled or doesn't exist. Otherwise it exits with 0.
+`--run` exits with 1 if the task fails, is disabled or doesn't exist, and with 130 if you cancel it with Ctrl+C. Otherwise it exits with 0.
 
 ## Menu keys
 
-| Key    | What it does            |
-| ------ | ----------------------- |
-| ↑ / ↓  | Move                    |
-| Enter  | Toggle or edit          |
-| c      | Collapse or expand      |
-| /      | Search                  |
-| s      | Save                    |
-| d      | Save only what changed  |
-| Ctrl+D | Show description        |
-| h      | Help                    |
-| Ctrl+A | Cancel input            |
-| q      | Quit                    |
+| Key    | What it does                  |
+| ------ | ----------------------------- |
+| ↑ / ↓  | Move                          |
+| Enter  | Toggle or edit                |
+| c      | Collapse or expand            |
+| /      | Search                        |
+| s      | Save                          |
+| d      | Save only what changed        |
+| Ctrl+D | Show description              |
+| p      | Running tasks: output or list |
+| h      | Help                          |
+| Ctrl+A | Cancel input                  |
+| q      | Quit                          |
 
 ## Options
 
@@ -519,6 +526,48 @@ If `BUILD` fails, `TEST` and `RELEASE` don't run, and `RELEASE` returns false.
 
 Each task runs once per run, because the [session](#the-session) remembers its result. Set `do_not_cache` to run it every time.
 
+To run tasks side by side, see [Running tasks at once](#running-tasks-at-once).
+
+## Running tasks at once
+
+Add `@` to an operator to run both sides at once, or `;` to always run both, in order:
+
+```text
+LINT() @&& TEST() @&& DOCS()        # all three at once
+BUILD() && (TEST() @&& LINT())      # BUILD, then both at once
+(BUILD() && TEST()) ;&& CLEAN()     # CLEAN runs even if they fail
+```
+
+`@` and `;` only change how the sides run, not how the expression groups: `A && B @&& C` is `(A && B) @&& C`, the same as with `&&`.
+
+Tasks still run one at a time unless you allow more with `-j`:
+
+```sh
+pyconfix --run RELEASE -j 4    # at most 4 tasks at once
+pyconfix -j 4                  # the same, from the menu
+```
+
+A task that several others need runs once. The others wait for its result.
+
+With more than one job, each line a shell task prints starts with the task's name, in cyan on a terminal:
+
+```text
+LINT: Linting...
+UNIT: Unit testing...
+LINT: Lint done
+```
+
+Set `NO_COLOR` to turn the color off. What a Python task prints has no name in front.
+
+In the menu, `--progress=list` shows the running tasks instead of their output: a spinner while each runs, then ✓ or ✗ and the time it took. Press `p` in the menu to switch between the two.
+
+To cancel, press `q` in the list, or Ctrl+C with `--run`. No new tasks start, and running scripts are stopped.
+
+* A script can't open the terminal, so password prompts like `sudo`'s fail. Reading from stdin works.
+* With more than one job, a script that starts a background process finishes when that process does.
+
+See the [parallel example](examples/parallel).
+
 ## Checks
 
 An `external` option is a value from outside. You can't change it in the menu, and saved settings don't change it.
@@ -706,6 +755,8 @@ FLAGS & 0xFF == 0xAA          # & | ^ << >>
 MASK ^ 0b1010                 # hex and binary
 LOG_LEVEL == INFO             # enum choices
 BUILD() && TEST()             # run tasks, in needs only
+LINT() @&& TEST()             # both at once: @&& @||
+TEST() ;&& CLEAN()            # both, in order: ;&& ;||
 ```
 
 * Text goes in single quotes
@@ -713,6 +764,8 @@ BUILD() && TEST()             # run tasks, in needs only
 * A disabled option is `None`
 * Doing math with `None` results in `None`
 * `&&` and `||` stop as soon as they know the result
+* `@` and `;` bind tighter than `&&` and `||`
+* If both sides raise an error, you get an `ExceptionGroup`
 
 ## YAML
 
@@ -859,7 +912,7 @@ session.invalidate_cache()
 print(session.LEVEL)  # INFO
 ```
 
-Use one session per thread.
+Tasks run on worker threads, one at a time by default. `create_evaluation_session(jobs=4)` runs at most 4 at once. A session is thread-safe.
 
 ### Splitting configs
 
@@ -950,7 +1003,7 @@ Everything below is imported from `pyconfix`.
 | `get_option(name)`                                                    | Get the option itself                      |
 | `dump()`                                                              | All values as a dict                       |
 | `diff()`                                                              | Only values that differ from their default |
-| `create_evaluation_session()`                                         | Make a session                             |
+| `create_evaluation_session(jobs=1)`                                   | Make a session                             |
 
 * `config.config_name` is the name shown at the top of the menu
 * `output_file` defaults to `pyconfix_output_config.json`

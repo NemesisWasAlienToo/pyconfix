@@ -4,7 +4,7 @@ All the features in one config. Look at the other examples first.
 
 ```sh
 python example.py
-python example.py --cli --run build --value --trace -o NEW_MODULE_TRI_STATE_FROM_PYTHON=DISABLED
+python example.py --run build --value --trace -o NEW_MODULE_TRI_STATE_FROM_PYTHON=DISABLED
 ```
 
 * `example.py` builds the config and parses the command line

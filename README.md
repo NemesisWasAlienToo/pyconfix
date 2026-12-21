@@ -102,27 +102,33 @@ Needs Python 3.11 or newer. Leave out `[yaml]` if you don't use YAML.
 
 ## Command line
 
-| Command                         | What it does                 |
-| ------------------------------- | ---------------------------- |
-| `pyconfix`                      | Open the menu                |
-| `pyconfix file.yaml`            | Use a specific schema        |
-| `pyconfix --run NAME`           | Run a task                   |
-| `pyconfix --run NAME -v`        | Also print its return value  |
-| `pyconfix --run NAME -t`        | Also print the tasks it ran  |
-| `pyconfix --run NAME -j 4`      | Run at most 4 tasks at once  |
-| `pyconfix -j 4 --progress=list` | Show running tasks as a list |
-| `pyconfix --print NAME`         | Print an option's value      |
-| `pyconfix --dump`               | Print all values             |
-| `pyconfix -o NAME=VALUE`        | Set a value for this run     |
-| `pyconfix -l saved.json`        | Load saved settings          |
-| `pyconfix --show-disabled`      | Show disabled options        |
-| `pyconfix --version`            | Print the version            |
+| Command                         | What it does                   |
+| ------------------------------- | ------------------------------ |
+| `pyconfix`                      | Open the menu                  |
+| `pyconfix file.yaml`            | Use a specific schema          |
+| `pyconfix --run NAME`           | Run a task                     |
+| `pyconfix --run NAME -v`        | Also print its return value    |
+| `pyconfix --run NAME -t`        | Also print the tasks it ran    |
+| `pyconfix --run NAME -j 4`      | Run at most 4 tasks at once    |
+| `pyconfix -j 4 --progress=list` | Show running tasks as a list   |
+| `pyconfix --print NAME`         | Print an option's value        |
+| `pyconfix --dump`               | Print all values               |
+| `pyconfix -o NAME=VALUE`        | Set a value for this run       |
+| `pyconfix -l saved.json`        | Load saved settings            |
+| `pyconfix --save -o NAME=VALUE` | Save settings without the menu |
+| `pyconfix -c settings.json`     | Use another settings file      |
+| `pyconfix --show-disabled`      | Show disabled options          |
+| `pyconfix --version`            | Print the version              |
 
 Each line a task prints starts with the task's name.
 
 Without a file name, pyconfix looks for `pyconfixfile.json`, then `pyconfixfile.yaml`.
 
-The menu saves to `pyconfix_output_config.json`. The next run loads it.
+The menu saves to `pyconfix_output_config.json`. The next run loads it. Use `-c FILE` for another file.
+
+`--save` saves the settings, with any `-l` and `-o` applied, without opening the menu. Use it in scripts and CI, where there is no terminal. Without a terminal, the menu exits with 1 and says so.
+
+`-o` reads the value by the option's type: `true` or `false` for a bool, a number for an int, and text as it is for a string or enum. Use `--run` only once per call.
 
 `--run` exits with 1 if the task fails, is disabled or doesn't exist, and with 130 if you cancel it with Ctrl+C. Otherwise it exits with 0. Ctrl+C in the menu also exits with 130.
 

@@ -126,6 +126,7 @@ def parse_args():
     parser.add_argument(
         "-r", "--run",
         metavar="ACTION",
+        action="append",
         help="Runs an action"
     )
     parser.add_argument(
@@ -157,9 +158,9 @@ def parse_args():
         help="Prints the value of an option"
     )
     parser.add_argument(
-        "-c", "--cli",
+        "--save",
         action="store_true",
-        help="Run in CLI mode instead of graphical mode"
+        help="Save the settings, with any -l and -o applied, without opening the menu"
     )
     parser.add_argument(
         "--expanded",
@@ -181,6 +182,9 @@ def parse_args():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
+    if args.run and len(args.run) > 1:
+        parser.error("--run can only be used once")
+    args.run = args.run[0] if args.run else None
     options_dict = {}
     for item in args.option:
         if "=" not in item:
@@ -222,7 +226,7 @@ def main():
     #################################################
     # Run pyconfix ##################################
     #################################################
-    if not args.cli:
+    if not (args.save or args.run or args.print):
         config.run(output_file=default_output_file, show_disabled=True, save_func=custom_save,
                    progress=args.progress, jobs=args.jobs)
     else:
@@ -243,9 +247,10 @@ def main():
         if args.print:
             print(f"{args.print}: {config.get(args.print)}")
 
-        ### In headless mode there is no TUI save step, so persist the result
-        ### explicitly. This writes the JSON output file and runs custom_save.
-        config.save(default_output_file, save_func=custom_save)
+        ### Without the menu there is no save key, so --save saves explicitly.
+        ### This writes the JSON output file and runs custom_save.
+        if args.save:
+            config.save(default_output_file, save_func=custom_save)
         if not succeeded:
             sys.exit(1)
 

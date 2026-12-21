@@ -1,4 +1,5 @@
 import argparse
+import curses
 import os
 import sys
 from ._version import __version__ as VERSION
@@ -6,9 +7,10 @@ from .core import UnknownOptionError
 from .option import ConfigOptionType
 from .runner import pyconfix
 
-# Mistakes in the schema, the saved files or the command line. They print as
-# one line; any other error is a bug and keeps its traceback.
-USER_ERRORS = (ValueError, UnknownOptionError, OSError)
+# Mistakes in the schema, the saved files or the command line, and a terminal
+# the menu can't use. They print as one line; any other error is a bug and
+# keeps its traceback.
+USER_ERRORS = (ValueError, UnknownOptionError, OSError, curses.error)
 
 def run_action(config, name, show_value, show_trace, jobs=1):
     """Run the action ``name`` and return whether it succeeded."""
@@ -74,6 +76,7 @@ def parse_args():
     parser.add_argument(
         "-r", "--run",
         metavar="ACTION",
+        action="append",
         help="Runs an action"
     )
     parser.add_argument(
@@ -100,14 +103,15 @@ def parse_args():
         help="Print the action execution trace (used with --run)"
     )
     parser.add_argument(
-        "--cli",
+        "--save",
         action="store_true",
-        help="Run in CLI mode instead of graphical mode"
+        help="Save the settings, with any -l and -o applied, without opening the menu"
     )
     parser.add_argument(
         "-c", "--cache",
-        action="store_true",
-        help="Specifies the output file where the current configuration will be saved"
+        metavar="FILE",
+        default="pyconfix_output_config.json",
+        help="File the settings are loaded from and saved to (default pyconfix_output_config.json)"
     )
     parser.add_argument(
         "--dump",
@@ -135,20 +139,15 @@ def parse_args():
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
+    if args.run and len(args.run) > 1:
+        parser.error("--run can only be used once")
+    args.run = args.run[0] if args.run else None
     options_dict = {}
     for item in args.option:
         if "=" not in item:
             parser.error(f"Invalid format for option '{item}'. Expected KEY=VALUE.")
         key, value = item.split("=", 1)
         options_dict[key] = value
-
-    for key, value in options_dict.items():
-        if value.lower() in ["true", "false"]:
-            options_dict[key] = value.lower() == "true"
-        elif value.removeprefix('-').isdigit():
-            options_dict[key] = int(value)
-        else:
-            options_dict[key] = value
     args.option = options_dict
     return args
 
@@ -156,6 +155,11 @@ def main():
     args = parse_args()
     try:
         run(args)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        os.close(devnull)
     except BaseExceptionGroup as group:
         # Both sides of a parallel operator failed.
         errors, others = group.split(USER_ERRORS)
@@ -183,7 +187,7 @@ def run(args):
         print("Incompatible flag combination: --print, --dump")
         exit(1)
 
-    output_file = "pyconfix_output_config.json"
+    output_file = args.cache
 
     # 1. Build the config and load the schema explicitly.
     config = pyconfix()
@@ -196,6 +200,11 @@ def run(args):
         if option.option_type in (ConfigOptionType.ACTION, ConfigOptionType.GROUP):
             print(f"'{key}' has no value to set", file=sys.stderr)
             sys.exit(1)
+        value = args.option[key]
+        if option.option_type == ConfigOptionType.BOOL and value.lower() in ["true", "false"]:
+            args.option[key] = value.lower() == "true"
+        elif option.option_type == ConfigOptionType.INT and value.removeprefix('-').isdigit():
+            args.option[key] = int(value)
 
     # 2. Apply saved selections: the cached output file (if present), then any
     #    -l files and -o key=value overrides.
@@ -204,7 +213,7 @@ def run(args):
     config.apply_config(config_files=args.load or [], overlay=args.option)
 
     # 3. Either run the interactive TUI or answer the headless query.
-    if args.cli or args.print or args.dump or args.run:
+    if args.save or args.print or args.dump or args.run:
         succeeded = not args.run or run_action(config, args.run, args.value, args.trace, args.jobs)
         if args.print:
             succeeded = print_option(config, args.print) and succeeded
@@ -216,6 +225,9 @@ def run(args):
         if not succeeded:
             sys.exit(1)
     else:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print("TUI Mode needs a terminal", file=sys.stderr)
+            sys.exit(1)
         config.run(output_file=output_file, show_disabled=args.show_disabled,
                    progress=args.progress, jobs=args.jobs)
 

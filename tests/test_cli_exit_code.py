@@ -140,7 +140,68 @@ def test_ctrl_c_in_the_menu_exits_quietly_with_130(tmp_path, monkeypatch, capsys
     def interrupted(*args, **kwargs):
         raise KeyboardInterrupt
     monkeypatch.setattr("pyconfix.runner.pyconfix.run", interrupted)
+    for stream in (sys.stdin, sys.stdout):
+        monkeypatch.setattr(stream, "isatty", lambda: True)
     with pytest.raises(SystemExit) as e:
         run(tmp_path, monkeypatch)
     assert e.value.code == 130
     assert capsys.readouterr().err == ""
+
+
+def test_cache_names_the_settings_file(tmp_path, monkeypatch):
+    run(tmp_path, monkeypatch, "--save", "-c", "mine.json", "-o", "OFF=true")
+    assert (tmp_path / "mine.json").exists()
+    assert not (tmp_path / "pyconfix_output_config.json").exists()
+    run(tmp_path, monkeypatch, "--save", "-c", "mine.json")
+    assert '"OFF": true' in (tmp_path / "mine.json").read_text()
+
+
+def test_the_menu_needs_a_terminal(tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, monkeypatch)
+    assert e.value.code == 1
+    assert capsys.readouterr().err == "TUI Mode needs a terminal\n"
+
+
+def test_save_works_without_a_terminal(tmp_path, monkeypatch):
+    run(tmp_path, monkeypatch, "--save", "-o", "OFF=true")
+    assert '"OFF": true' in (tmp_path / "pyconfix_output_config.json").read_text()
+
+
+def test_run_can_only_be_used_once(tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as e:
+        run(tmp_path, monkeypatch, "--run", "GOOD", "--run", "BAD")
+    assert e.value.code == 2
+    assert "--run can only be used once" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name, text, printed", [
+    ("S", "false", "false"),
+    ("S", "42", "42"),
+    ("B", "FALSE", "False"),
+    ("N", "-5", "-5"),
+])
+def test_o_values_follow_the_option_type(tmp_path, monkeypatch, capsys, name, text, printed):
+    (tmp_path / "pyconfixfile.json").write_text('{"Main": {"S": "x", "B": true, "N": 1}}')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["pyconfix", "-o", f"{name}={text}", "-p", name])
+    cli.main()
+    assert capsys.readouterr().out == f"{name}: {printed}\n"
+
+
+def test_an_o_value_that_does_not_fit_is_rejected(tmp_path, monkeypatch, capsys):
+    run_schema(tmp_path, monkeypatch, '{"Main": {"B": true}}', "-o", "B=yes", "-p", "B")
+    assert capsys.readouterr().err == "Invalid value 'yes' for bool option 'B'\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pipes")
+def test_a_reader_that_stops_early_is_not_an_error(tmp_path):
+    import subprocess
+    (tmp_path / "pyconfixfile.json").write_text(
+        '{"Main": {"MANY": {"type": "action", "default": "seq 1 200000"}}}')
+    process = subprocess.Popen([sys.executable, "-m", "pyconfix", "--run", "MANY"], cwd=tmp_path,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process.stdout.readline()
+    process.stdout.close()  # Like `| head -1`.
+    assert process.wait(timeout=30) == 0
+    assert process.stderr.read() == b""

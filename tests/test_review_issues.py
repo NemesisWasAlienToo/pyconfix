@@ -464,9 +464,12 @@ def test_apply_config_rejected_value_leaves_option_unchanged(typed):
     assert cfg.FLAG is False
 
 
-def test_cli_option_parses_negative_int(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["pyconfix", "-o", "COUNT=-5"])
-    assert cli.parse_args().option == {"COUNT": -5}
+def test_cli_option_parses_negative_int(tmp_path, monkeypatch, capsys):
+    (tmp_path / "pyconfixfile.json").write_text('{"Main": {"COUNT": 1}}')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["pyconfix", "-o", "COUNT=-5", "-p", "COUNT"])
+    cli.main()
+    assert capsys.readouterr().out == "COUNT: -5\n"
 
 
 # --------------------------------------------------------------------------- #

@@ -27,6 +27,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [2.3.1]
+### Changed
+- `--cli` is now `--save`
+- `--run` can only be used once
+- `-o` reads the value by the option's type
+- Without a terminal, the menu exits with 1 and a one-line message
+
+### Fixed
+- `-c FILE` sets the settings file. It took no value before
+- `-o` on a string option rejected `false` and numbers
+- Output cut short by `| head` printed `BrokenPipeError`
+
+---
+
 ## [2.3.0]
 ### Changed
 - `-o` with an unknown option, a task or a group exits with 1

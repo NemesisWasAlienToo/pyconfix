@@ -213,16 +213,13 @@ class Tui:
         """The value column for ``option``, and its style."""
         kind = option.option_type
         if kind == ConfigOptionType.GROUP:
-            count = len(option.options)
-            return f"{count} option{'' if count == 1 else 's'}", curses.A_DIM
+            return "", 0
         if option.value is None:
             return "disabled", curses.A_DIM
         if kind == ConfigOptionType.ACTION:
-            return "task", curses.A_DIM
+            return "", 0
         if kind == ConfigOptionType.BOOL:
             return ("on", self.style["ok"]) if option.value else ("off", curses.A_DIM)
-        if kind == ConfigOptionType.EXTERNAL:
-            return f"{option.value} {self.symbols['dot']} external", curses.A_DIM
         return str(option.value), 0
 
     def _draw_option(self, stdscr, y, option, depth, selected):
@@ -244,11 +241,16 @@ class Tui:
             self._put(stdscr, y, 0, " " * width, bar)
             marker_style, name_style, value_style = bar, bar | curses.A_BOLD, bar
         x = 2 + depth * 2
+        # The option's kind, dimmed, in a column on the far right, wide enough
+        # for the longest kind; the value goes right before it.
+        tag = "[task]" if kind == ConfigOptionType.ACTION else f"[{kind.value}]"
+        tag_x = width - 1 - len("[external]")
         value = self._fit(value, max(0, width // 3))
-        value_x = width - 1 - len(value)
+        value_x = tag_x - 2 - len(value)
         self._put(stdscr, y, x, marker, marker_style)
         self._put(stdscr, y, x + 2, self._fit(option.name, value_x - x - 3), name_style)
         self._put(stdscr, y, value_x, value, value_style)
+        self._put(stdscr, y, tag_x, tag, value_style if selected else curses.A_DIM)
 
     def _draw_menu(self, stdscr, flat_options, start_index, current_row, search_mode, search_query):
         key = self._keyname

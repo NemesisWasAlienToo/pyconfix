@@ -116,7 +116,7 @@ def test_enabled_again_shows_the_value(cfg, name, text):
 
 def test_enabled_action_is_not_marked(cfg, ran):
     _, screen = play(cfg, [TOGGLE, TOGGLE])
-    assert screen.row("go") == "task"
+    assert screen.row("go") == ""
 
 
 def test_unrelated_option_is_not_marked(cfg):

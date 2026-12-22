@@ -27,6 +27,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [2.3.2]
+### Changed
+- Menu rows show the option's type on the right, after the value
+- Groups and tasks show no value
+
+---
+
 ## [2.3.1]
 ### Changed
 - `--cli` is now `--save`

@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Empty
 
 ### Fixed
-- Empty
+- A failed task cut short by `| head` exited with 120 and printed `BrokenPipeError`
 
 ### Deprecated
 - Empty

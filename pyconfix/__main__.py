@@ -153,8 +153,9 @@ def parse_args():
 
 def main():
     args = parse_args()
+    code = 0
     try:
-        run(args)
+        code = run(args)
         sys.stdout.flush()
     except BrokenPipeError:
         devnull = os.open(os.devnull, os.O_WRONLY)
@@ -171,6 +172,8 @@ def main():
     except KeyboardInterrupt:
         # Ctrl+C in the menu, or while loading.
         sys.exit(130)
+    if code:
+        sys.exit(code)
 
 def _leaves(error):
     if isinstance(error, BaseExceptionGroup):
@@ -185,7 +188,7 @@ def _exit_with(errors):
 def run(args):
     if args.print and args.dump:
         print("Incompatible flag combination: --print, --dump")
-        exit(1)
+        return 1
 
     output_file = args.cache
 
@@ -196,10 +199,10 @@ def run(args):
         option = config.get_option(key)
         if option is None:
             print(f"'{key}' is not an option", file=sys.stderr)
-            sys.exit(1)
+            return 1
         if option.option_type in (ConfigOptionType.ACTION, ConfigOptionType.GROUP):
             print(f"'{key}' has no value to set", file=sys.stderr)
-            sys.exit(1)
+            return 1
         value = args.option[key]
         if option.option_type == ConfigOptionType.BOOL and value.lower() in ["true", "false"]:
             args.option[key] = value.lower() == "true"
@@ -223,13 +226,14 @@ def run(args):
             # Pure CLI mode (no query/run): persist the applied configuration.
             config.save(output_file)
         if not succeeded:
-            sys.exit(1)
+            return 1
     else:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             print("TUI Mode needs a terminal", file=sys.stderr)
-            sys.exit(1)
+            return 1
         config.run(output_file=output_file, show_disabled=args.show_disabled,
                    progress=args.progress, jobs=args.jobs)
+    return 0
 
 if __name__ == "__main__":
     main()

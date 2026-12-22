@@ -74,11 +74,11 @@ class FakeStdscr:
         self.lines[y] = line[:x] + text + line[x + len(text):]
 
     def row(self, name):
-        """The words after ``name`` on its row, as last drawn."""
+        """The words between ``name`` and its [kind] on its row, as last drawn."""
         for line in self.lines.values():
             words = line.split()
             if name in words:
-                return " ".join(words[words.index(name) + 1:])
+                return " ".join(words[words.index(name) + 1:-1])
         raise AssertionError(f"{name} was not drawn")
     def timeout(self, *a): pass
     def attron(self, *a): pass
